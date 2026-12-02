@@ -13,6 +13,7 @@ extern MunitTest tests_rpcrypt[];
 extern MunitTest tests_gkcrypt[];
 extern MunitTest tests_takion[];
 extern MunitTest tests_fec[];
+extern MunitTest tests_frameprocessor[];
 extern MunitTest tests_regist[];
 #ifndef CHIAKI_LIB_ENABLE_MBEDTLS
 extern MunitTest tests_aia[];
@@ -23,6 +24,7 @@ extern MunitTest tests_ffmpegdecoder[];
 #endif
 
 static MunitSuite suites[] = {
+	{ "/frameprocessor", tests_frameprocessor, NULL, 1, MUNIT_SUITE_OPTION_NONE },
 	{ "/feedback_sender", tests_feedback_sender, NULL, 1, MUNIT_SUITE_OPTION_NONE },
 	{
 		"/seq_num",

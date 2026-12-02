@@ -10,6 +10,7 @@ endif()
 
 set(CHIAKI_UNIT_SOURCES
 				main.c
+				frameprocessor.c
 				http.c
 				rpcrypt.c
 				gkcrypt.c

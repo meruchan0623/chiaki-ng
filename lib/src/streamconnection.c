@@ -8,6 +8,7 @@
 #include <chiaki/base64.h>
 #include <chiaki/audio.h>
 #include <chiaki/video.h>
+#include <chiaki/time.h>
 
 #include <string.h>
 #include <inttypes.h>
@@ -98,6 +99,12 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_init(ChiakiStreamConnecti
 	if(err != CHIAKI_ERR_SUCCESS)
 		goto error_packet_stats;
 
+	err = chiaki_mutex_init(&stream_connection->video_stats_mutex, false);
+	if(err != CHIAKI_ERR_SUCCESS)
+		goto error_feedback_sender_mutex;
+	chiaki_video_stats_reset(&stream_connection->video_stats);
+	stream_connection->measured_bitrate = 0.0;
+
 	stream_connection->state = STATE_IDLE;
 	stream_connection->state_finished = false;
 	stream_connection->state_failed = false;
@@ -107,6 +114,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_init(ChiakiStreamConnecti
 
 	return CHIAKI_ERR_SUCCESS;
 
+error_feedback_sender_mutex:
+	chiaki_mutex_fini(&stream_connection->feedback_sender_mutex);
 error_packet_stats:
 	chiaki_packet_stats_fini(&stream_connection->packet_stats);
 error_state_cond:
@@ -131,9 +140,20 @@ CHIAKI_EXPORT void chiaki_stream_connection_fini(ChiakiStreamConnection *stream_
 	chiaki_packet_stats_fini(&stream_connection->packet_stats);
 
 	chiaki_mutex_fini(&stream_connection->feedback_sender_mutex);
+	chiaki_mutex_fini(&stream_connection->video_stats_mutex);
 
 	chiaki_cond_fini(&stream_connection->state_cond);
 	chiaki_mutex_fini(&stream_connection->state_mutex);
+}
+
+CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_get_video_stats(ChiakiStreamConnection *stream_connection, ChiakiVideoStatsSnapshot *snapshot)
+{
+	ChiakiErrorCode err = chiaki_mutex_lock(&stream_connection->video_stats_mutex);
+	if(err != CHIAKI_ERR_SUCCESS)
+		return err;
+	chiaki_video_stats_sample(&stream_connection->video_stats, chiaki_time_now_monotonic_us());
+	*snapshot = stream_connection->video_stats.snapshot;
+	return chiaki_mutex_unlock(&stream_connection->video_stats_mutex);
 }
 
 static bool state_finished_cond_check(void *user)
@@ -693,7 +713,17 @@ static void stream_connection_takion_data_idle(ChiakiStreamConnection *stream_co
 	case tkproto_TakionMessage_PayloadType_CONNECTIONQUALITY:
 	{
 		tkproto_ConnectionQualityPayload q = msg.connection_quality_payload;
-		CHIAKI_LOGV(
+		chiaki_mutex_lock(&stream_connection->video_stats_mutex);
+		uint64_t quality_now_us = chiaki_time_now_monotonic_us();
+		chiaki_video_stats_sample(&stream_connection->video_stats, quality_now_us);
+		if(q.has_target_bitrate)
+		{
+			stream_connection->video_stats.snapshot.target_bitrate_valid = true;
+			stream_connection->video_stats.snapshot.target_bitrate_bps = q.target_bitrate;
+			stream_connection->video_stats.snapshot.target_bitrate_last_sample_us = quality_now_us;
+		}
+		chiaki_mutex_unlock(&stream_connection->video_stats_mutex);
+		CHIAKI_LOGI(
 			stream_connection->log,
 			"StreamConnection received connection quality: target_bitrate=%d, "
 			"upstream_bitrate=%d, upstream_loss=%.4f, "
@@ -702,7 +732,9 @@ static void stream_connection_takion_data_idle(ChiakiStreamConnection *stream_co
 			 q.upstream_loss,
 			 q.disable_upstream_audio, q.rtt, q.loss);
 		stream_connection->measured_bitrate = chiaki_stream_stats_bitrate(&stream_connection->video_receiver->frame_processor.stream_stats, stream_connection->session->connect_info.video_profile.max_fps) / 1000000.0;
-		CHIAKI_LOGV(stream_connection->log, "StreamConnection measured bitrate: %.4f MBit/s", stream_connection->measured_bitrate);
+		// Keep periodic quality samples available without verbose packet dumps.
+		// This is the frame-statistics estimate, not a link throughput measurement.
+		CHIAKI_LOGI(stream_connection->log, "StreamConnection measured bitrate: %.4f MBit/s", stream_connection->measured_bitrate);
 		chiaki_stream_stats_reset(&stream_connection->video_receiver->frame_processor.stream_stats);
 		break;
 	}
@@ -1235,7 +1267,21 @@ static void stream_connection_takion_av(ChiakiStreamConnection *stream_connectio
 	chiaki_gkcrypt_decrypt(stream_connection->gkcrypt_remote, packet->key_pos + CHIAKI_GKCRYPT_BLOCK_SIZE, packet->data, packet->data_size);
 
 	if(packet->is_video)
+	{
+		ChiakiStreamStats before = stream_connection->video_receiver->frame_processor.completed_stats;
 		chiaki_video_receiver_av_packet(stream_connection->video_receiver, packet);
+		ChiakiStreamStats after = stream_connection->video_receiver->frame_processor.completed_stats;
+		// Profile changes do not reset the processor. Still guard against counter
+		// resets/wraps so they can never become an enormous unsigned delta.
+		// Most packets complete no frame: avoid a clock call and lock for those.
+		if(after.frames > before.frames && after.bytes >= before.bytes)
+		{
+			chiaki_mutex_lock(&stream_connection->video_stats_mutex);
+			chiaki_video_stats_add(&stream_connection->video_stats, after.frames - before.frames,
+					after.bytes - before.bytes, chiaki_time_now_monotonic_us());
+			chiaki_mutex_unlock(&stream_connection->video_stats_mutex);
+		}
+	}
 	else if(packet->is_haptics)
 	    chiaki_audio_receiver_av_packet(stream_connection->haptics_receiver, packet);
 	else

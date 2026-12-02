@@ -77,11 +77,19 @@ typedef struct chiaki_stream_connection_t
 	bool remote_disconnected;
 	char *remote_disconnect_reason;
 
+	ChiakiMutex video_stats_mutex;
+	ChiakiVideoStats video_stats;
 	double measured_bitrate;
 } ChiakiStreamConnection;
 
 CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_init(ChiakiStreamConnection *stream_connection, ChiakiSession *session, double packet_loss_max);
 CHIAKI_EXPORT void chiaki_stream_connection_fini(ChiakiStreamConnection *stream_connection);
+
+/** Thread-safe snapshot while initialized; valid after the first full video window.
+ * Reading also publishes idle windows as zero. last_sample_us uses the monotonic clock.
+ * This measures completed encoded video, not decoded/presented frames or network traffic.
+ */
+CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_get_video_stats(ChiakiStreamConnection *stream_connection, ChiakiVideoStatsSnapshot *snapshot);
 
 /**
  * Run stream_connection synchronously

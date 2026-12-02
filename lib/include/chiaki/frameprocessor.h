@@ -24,6 +24,34 @@ CHIAKI_EXPORT void chiaki_stream_stats_reset(ChiakiStreamStats *stats);
 CHIAKI_EXPORT void chiaki_stream_stats_frame(ChiakiStreamStats *stats, uint64_t size);
 CHIAKI_EXPORT uint64_t chiaki_stream_stats_bitrate(ChiakiStreamStats *stats, uint64_t framerate);
 
+/** Completed encoded video payload over a monotonic time window, not wire traffic. */
+typedef struct chiaki_video_stats_snapshot_t
+{
+	bool valid;
+	double completed_bitrate_bps;
+	double completed_fps;
+	uint64_t frames;
+	uint64_t bytes;
+	uint64_t elapsed_us;
+	uint64_t last_sample_us;
+	bool target_bitrate_valid;
+	uint32_t target_bitrate_bps;
+	uint64_t target_bitrate_last_sample_us;
+} ChiakiVideoStatsSnapshot;
+
+typedef struct chiaki_video_stats_t
+{
+	bool started;
+	uint64_t window_start_us;
+	ChiakiStreamStats pending;
+	ChiakiVideoStatsSnapshot snapshot;
+} ChiakiVideoStats;
+
+/** Caller serializes access. now_us must come from the monotonic clock. */
+CHIAKI_EXPORT void chiaki_video_stats_reset(ChiakiVideoStats *stats);
+CHIAKI_EXPORT void chiaki_video_stats_sample(ChiakiVideoStats *stats, uint64_t now_us);
+CHIAKI_EXPORT void chiaki_video_stats_add(ChiakiVideoStats *stats, uint64_t frames, uint64_t bytes, uint64_t now_us);
+
 struct chiaki_frame_unit_t;
 typedef struct chiaki_frame_unit_t ChiakiFrameUnit;
 
@@ -42,6 +70,7 @@ typedef struct chiaki_frame_processor_t
 	size_t unit_slots_size;
 	bool flushed; // whether we have already flushed the current frame, i.e. are only interested in stats, not data.
 	ChiakiStreamStats stream_stats;
+	ChiakiStreamStats completed_stats; // cumulative successfully reconstructed frames only
 } ChiakiFrameProcessor;
 
 typedef enum chiaki_frame_flush_result_t {

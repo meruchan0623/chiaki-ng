@@ -34,6 +34,42 @@ CHIAKI_EXPORT uint64_t chiaki_stream_stats_bitrate(ChiakiStreamStats *stats, uin
 	return (stats->bytes * 8 * framerate) / stats->frames;
 }
 
+CHIAKI_EXPORT void chiaki_video_stats_reset(ChiakiVideoStats *stats)
+{
+	memset(stats, 0, sizeof(*stats));
+}
+
+CHIAKI_EXPORT void chiaki_video_stats_sample(ChiakiVideoStats *stats, uint64_t now_us)
+{
+	if(!stats->started || now_us <= stats->window_start_us)
+		return;
+	uint64_t elapsed_us = now_us - stats->window_start_us;
+	if(elapsed_us < 1000000)
+		return;
+	stats->snapshot.valid = true;
+	stats->snapshot.frames = stats->pending.frames;
+	stats->snapshot.bytes = stats->pending.bytes;
+	stats->snapshot.elapsed_us = elapsed_us;
+	stats->snapshot.last_sample_us = now_us;
+	stats->snapshot.completed_bitrate_bps = (double)stats->pending.bytes * 8000000.0 / elapsed_us;
+	stats->snapshot.completed_fps = (double)stats->pending.frames * 1000000.0 / elapsed_us;
+	chiaki_stream_stats_reset(&stats->pending);
+	stats->window_start_us = now_us;
+}
+
+CHIAKI_EXPORT void chiaki_video_stats_add(ChiakiVideoStats *stats, uint64_t frames, uint64_t bytes, uint64_t now_us)
+{
+	if(!stats->started)
+	{
+		stats->started = true;
+		stats->window_start_us = now_us;
+	}
+	// Close the previous window before attributing this packet's completed frames.
+	chiaki_video_stats_sample(stats, now_us);
+	stats->pending.frames += frames;
+	stats->pending.bytes += bytes;
+}
+
 #define UNIT_SLOTS_MAX 512
 
 struct chiaki_frame_unit_t
@@ -56,6 +92,7 @@ CHIAKI_EXPORT void chiaki_frame_processor_init(ChiakiFrameProcessor *frame_proce
 	frame_processor->unit_slots_size = 0;
 	frame_processor->flushed = true;
 	chiaki_stream_stats_reset(&frame_processor->stream_stats);
+	chiaki_stream_stats_reset(&frame_processor->completed_stats);
 }
 
 CHIAKI_EXPORT void chiaki_frame_processor_fini(ChiakiFrameProcessor *frame_processor)
@@ -311,6 +348,9 @@ CHIAKI_EXPORT ChiakiFrameProcessorFlushResult chiaki_frame_processor_flush(Chiak
 	}
 
 	chiaki_stream_stats_frame(&frame_processor->stream_stats, (uint64_t)cur);
+
+	if(result == CHIAKI_FRAME_PROCESSOR_FLUSH_RESULT_SUCCESS || result == CHIAKI_FRAME_PROCESSOR_FLUSH_RESULT_FEC_SUCCESS)
+		chiaki_stream_stats_frame(&frame_processor->completed_stats, (uint64_t)cur);
 
 	*frame = frame_processor->frame_buf;
 	*frame_size = cur;
