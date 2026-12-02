@@ -194,7 +194,7 @@ DialogView {
                         Layout.preferredWidth: 400
                         firstInFocusChain: true
                         model: [qsTr("Custom"), qsTr("Nearest"), qsTr("Bilinear"), qsTr("Oversample"), qsTr("Bicubic"), qsTr("Gaussian"), qsTr("Catmull Rom"), qsTr("Lanczos"), qsTr("EwaLanczos"), qsTr("EwaLanczosSharp"), qsTr("EwaLanczosSharpest"), qsTr("FSR"), qsTr("FSRCNNX x2 8-0-4-1"), qsTr("FSRCNNX x2 16-0-4-1")]
-                        currentIndex: Chiaki.settings.placeboUpscaler
+                        selectedIndex: Chiaki.settings.placeboUpscaler
                         onActivated: index => Chiaki.settings.placeboUpscaler = index
                     }
 
@@ -212,7 +212,7 @@ DialogView {
                         Layout.preferredWidth: 400
                         firstInFocusChain: true
                         model: [qsTr("Chosen Upscaler"), qsTr("Nearest"), qsTr("Bilinear"), qsTr("Oversample"), qsTr("Bicubic"), qsTr("Gaussian"), qsTr("Catmull Rom"), qsTr("Lanczos"), qsTr("EwaLanczos"), qsTr("EwaLanczosSharp"), qsTr("EwaLanczosSharpest")]
-                        currentIndex: Chiaki.settings.placeboPlaneUpscaler
+                        selectedIndex: Chiaki.settings.placeboPlaneUpscaler
                         onActivated: index => Chiaki.settings.placeboPlaneUpscaler = index
                     }
 
@@ -230,7 +230,7 @@ DialogView {
                         Layout.preferredWidth: 400
                         firstInFocusChain: true
                         model: [qsTr("Custom"), qsTr("Box"), qsTr("Hermite"), qsTr("Bilinear"), qsTr("Bicubic"), qsTr("Gaussian"), qsTr("Catmull Rom"), qsTr("Mitchell"), qsTr("Lanczos")]
-                        currentIndex: Chiaki.settings.placeboDownscaler
+                        selectedIndex: Chiaki.settings.placeboDownscaler
                         onActivated: index => Chiaki.settings.placeboDownscaler = index
                     }
 
@@ -248,7 +248,7 @@ DialogView {
                         Layout.preferredWidth: 400
                         firstInFocusChain: true
                         model: [qsTr("Chosen Downscaler"), qsTr("Box"), qsTr("Hermite"), qsTr("Bilinear"), qsTr("Bicubic"), qsTr("Gaussian"), qsTr("Catmull Rom"), qsTr("Mitchell"), qsTr("Lanczos")]
-                        currentIndex: Chiaki.settings.placeboPlaneDownscaler
+                        selectedIndex: Chiaki.settings.placeboPlaneDownscaler
                         onActivated: index => Chiaki.settings.placeboPlaneDownscaler = index
                     }
 
@@ -323,7 +323,7 @@ DialogView {
                     C.ComboBox {
                         Layout.preferredWidth: 400
                         model: [qsTr("Default")]
-                        currentIndex: Chiaki.settings.placeboDeinterlacePreset
+                        selectedIndex: Chiaki.settings.placeboDeinterlacePreset
                         enabled: Chiaki.settings.placeboDeinterlaceEnabled
                         visible: Chiaki.settings.placeboDeinterlaceEnabled
                         onActivated: index => Chiaki.settings.placeboDeinterlacePreset = index
@@ -344,7 +344,7 @@ DialogView {
                     C.ComboBox {
                         Layout.preferredWidth: 400
                         model: [qsTr("Weave"), qsTr("Bob"), qsTr("Yadif"), qsTr("Bwdif")]
-                        currentIndex: Chiaki.settings.placeboDeinterlaceAlgorithm
+                        selectedIndex: Chiaki.settings.placeboDeinterlaceAlgorithm
                         enabled: Chiaki.settings.placeboDeinterlaceEnabled
                         visible: Chiaki.settings.placeboDeinterlaceEnabled
                         onActivated: index => Chiaki.settings.placeboDeinterlaceAlgorithm = index
@@ -416,7 +416,7 @@ DialogView {
                     C.ComboBox {
                         Layout.preferredWidth: 400
                         model: [qsTr("Custom"), qsTr("Default")]
-                        currentIndex: Chiaki.settings.placeboDebandPreset
+                        selectedIndex: Chiaki.settings.placeboDebandPreset
                         onActivated: index => Chiaki.settings.placeboDebandPreset = index
                         visible: Chiaki.settings.placeboDebandEnabled
                     }
@@ -590,7 +590,7 @@ DialogView {
                     C.ComboBox {
                         Layout.preferredWidth: 400
                         model: [qsTr("Custom"), qsTr("Default")]
-                        currentIndex: Chiaki.settings.placeboSigmoidPreset
+                        selectedIndex: Chiaki.settings.placeboSigmoidPreset
                         onActivated: index => Chiaki.settings.placeboSigmoidPreset = index
                         visible: Chiaki.settings.placeboSigmoidEnabled
                     }
@@ -702,7 +702,7 @@ DialogView {
                     C.ComboBox {
                         Layout.preferredWidth: 400
                         model: [qsTr("Custom"), qsTr("Neutral")]
-                        currentIndex: Chiaki.settings.placeboColorAdjustmentPreset
+                        selectedIndex: Chiaki.settings.placeboColorAdjustmentPreset
                         onActivated: index => Chiaki.settings.placeboColorAdjustmentPreset = index
                         visible: Chiaki.settings.placeboColorAdjustmentEnabled
                     }
@@ -938,7 +938,7 @@ DialogView {
                     C.ComboBox {
                         Layout.preferredWidth: 400
                         model: [qsTr("Custom"), qsTr("Default"), qsTr("High Quality")]
-                        currentIndex: Chiaki.settings.placeboPeakDetectionPreset
+                        selectedIndex: Chiaki.settings.placeboPeakDetectionPreset
                         onActivated: index => Chiaki.settings.placeboPeakDetectionPreset = index
                         visible: Chiaki.settings.placeboPeakDetectionEnabled
                     }
@@ -1162,7 +1162,7 @@ DialogView {
                     C.ComboBox {
                         Layout.preferredWidth: 400
                         model: [qsTr("Custom"), qsTr("Default"), qsTr("High Quality")]
-                        currentIndex: Chiaki.settings.placeboColorMappingPreset
+                        selectedIndex: Chiaki.settings.placeboColorMappingPreset
                         onActivated: index => Chiaki.settings.placeboColorMappingPreset = index
                         visible: Chiaki.settings.placeboColorMappingEnabled
                     }

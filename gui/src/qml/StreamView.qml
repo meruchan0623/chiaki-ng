@@ -16,8 +16,9 @@ Item {
     property bool sessionLoading: true
     property list<Item> restoreFocusItems
     readonly property bool useSeparateMenuWindow: Chiaki.window.runtimeRendererBackend === 1
-    readonly property int streamMenuHeight: 200
-    readonly property bool streamStatsVisible: Chiaki.settings.showStreamStats && Chiaki.session && !(menuController.open || menuController.closing) && !sessionLoading && !sessionError && !(Chiaki.settings.audioVideoDisabled & 0x02)
+    readonly property int streamMenuHeight: 220
+    // Window.window belongs to the hidden QQuickRenderControl scene; use the native stream window.
+    readonly property bool streamStatsVisible: Chiaki.settings.showStreamStats && Chiaki.session && Chiaki.window.visible && Chiaki.window.visibility !== Window.Minimized && !(menuController.open || menuController.closing) && !sessionLoading && !sessionError && !(Chiaki.settings.audioVideoDisabled & 0x02)
     property int separateMenuX: 0
     property int separateMenuY: 0
     property int separateMenuWidth: 0
@@ -90,6 +91,10 @@ Item {
         updateSeparateMenuGeometry();
         updateOverlayInteractionActive();
         Chiaki.window.setStatsOverlayActive(streamStatsVisible);
+    }
+    Component.onDestruction: {
+        if (Chiaki.window)
+            Chiaki.window.setStatsOverlayActive(false);
     }
     onStreamStatsVisibleChanged: {
         if (Chiaki.window)
@@ -336,7 +341,7 @@ Item {
 
                 Label {
                     Layout.alignment: Qt.AlignRight
-                    text: qsTr("queue depth avg")
+                    text: Chiaki.window.directFrameMappingActive ? qsTr("pending frames") : qsTr("queue depth avg")
                     font.pixelSize: 15
                     opacity: Chiaki.session ? 1 : 0
                     visible: opacity > 0
@@ -349,7 +354,7 @@ Item {
                             baseline: parent.baseline
                             rightMargin: 5
                         }
-                        text: parent.visible ? Chiaki.window.queueDepthAverage.toFixed(1) : ""
+                        text: parent.visible ? (Chiaki.window.directFrameMappingActive ? (Chiaki.window.pendingVideoFrames >= 0 ? Chiaki.window.pendingVideoFrames.toString() : "—") : Chiaki.window.queueDepthAverage.toFixed(1)) : ""
                         font.bold: true
                         color: "#90caf9"
                         font.pixelSize: 18
@@ -358,7 +363,7 @@ Item {
 
                 Label {
                     Layout.alignment: Qt.AlignRight
-                    text: qsTr("pending frame age")
+                    text: qsTr("local frame wait")
                     font.pixelSize: 15
                     opacity: Chiaki.session ? 1 : 0
                     visible: opacity > 0
@@ -371,7 +376,7 @@ Item {
                             baseline: parent.baseline
                             rightMargin: 5
                         }
-                        text: parent.visible ? qsTr("%1 ms").arg((Chiaki.window.pendingFrameAge * 1000.0).toFixed(0)) : ""
+                        text: parent.visible ? (Chiaki.window.directFrameMappingActive ? (Chiaki.window.localFrameWaitMs >= 0 ? qsTr("%1 ms").arg(Chiaki.window.localFrameWaitMs.toFixed(2)) : "—") : qsTr("%1 ms").arg((Chiaki.window.pendingFrameAge * 1000.0).toFixed(2))) : ""
                         font.bold: true
                         color: "#90caf9"
                         font.pixelSize: 18
@@ -394,7 +399,7 @@ Item {
                             baseline: parent.baseline
                             rightMargin: 5
                         }
-                        text: parent.visible ? "%1<font size=\"1\">%</font>".arg((((Chiaki.session && isFinite(Chiaki.session.averagePacketLoss)) ? Chiaki.session.averagePacketLoss : 0) * 100).toFixed(1)) : ""
+                        text: parent.visible ? "%1<font size=\"1\">%</font>".arg((((Chiaki.session && isFinite(Chiaki.session.packetLoss60s)) ? Chiaki.session.packetLoss60s : 0) * 100).toFixed(1)) : ""
                         font.bold: true
                         color: "#ef9a9a"
                         font.pixelSize: 18
@@ -439,7 +444,7 @@ Item {
                             baseline: parent.baseline
                             rightMargin: 5
                         }
-                        text: parent.visible ? ((Chiaki.session && isFinite(Chiaki.session.framesLost)) ? Chiaki.session.framesLost : 0) : ""
+                        text: parent.visible ? ((Chiaki.session && isFinite(Chiaki.session.framesLost60s)) ? Chiaki.session.framesLost60s : 0) : ""
                         color: "#ef9a9a"
                         font.bold: true
                         font.pixelSize: 18
@@ -506,6 +511,7 @@ Item {
                             root.showMainView();
                     }
                     KeyNavigation.right: volumeSlider
+                    KeyNavigation.up: shadowBoost.visible ? shadowBoost.slider : null
                     Keys.onReturnPressed: clicked()
                     Keys.onEscapePressed: menuController.close()
                 }
@@ -798,8 +804,8 @@ Item {
                     if (!Chiaki.session)
                         return "";
                     if (Chiaki.session.connected)
-                        return qsTr("Connected to <b>%1</b>").arg(Chiaki.settings.streamerMode ? "hidden" : Chiaki.session.host);
-                    return qsTr("Connecting to <b>%1</b>").arg(Chiaki.settings.streamerMode ? "hidden" : Chiaki.session.host);
+                        return qsTr("Connected to <b>%1</b>").arg(Chiaki.settings.streamerMode ? qsTr("hidden") : Chiaki.session.host);
+                    return qsTr("Connecting to <b>%1</b>").arg(Chiaki.settings.streamerMode ? qsTr("hidden") : Chiaki.session.host);
                 }
 
                 RowLayout {
@@ -823,7 +829,7 @@ Item {
                                 baseline: parent.baseline
                                 rightMargin: 5
                             }
-                            text: visible ? "%1<font size=\"1\">%</font>".arg((((Chiaki.session && isFinite(Chiaki.session.averagePacketLoss)) ? Chiaki.session.averagePacketLoss : 0) * 100).toFixed(1)) : ""
+                            text: visible ? "%1<font size=\"1\">%</font>".arg((((Chiaki.session && isFinite(Chiaki.session.packetLoss60s)) ? Chiaki.session.packetLoss60s : 0) * 100).toFixed(1)) : ""
                             color: "#ef9a9a" // Material.Red
                             font.bold: true
                             font.pixelSize: 18

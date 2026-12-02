@@ -44,6 +44,11 @@ extern "C" {
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFrame>
+#ifdef Q_OS_MACOS
+#include <QMenuBar>
+#include <QMenu>
+#include <QAction>
+#endif
 #include <QOpenGLContext>
 #include <QOpenGLExtraFunctions>
 #include <QOpenGLFramebufferObject>
@@ -52,6 +57,7 @@ extern "C" {
 #include <QVulkanInstance>
 #include <QQuickItem>
 #include <QQmlEngine>
+#include "translationmanager.h"
 #include <QQmlComponent>
 #include <QQuickRenderTarget>
 #include <QQuickRenderControl>
@@ -147,6 +153,8 @@ public:
         // The bottom edge sits inside the letterbox bar for a 16:9 stream on
         // a 16:10 display. Keep a single unobtrusive line with no panel behind it.
         outer->addWidget(statsLabel, 0, Qt::AlignRight | Qt::AlignBottom);
+        connect(TranslationManager::instance(), &TranslationManager::languageChanged,
+                this, &StatsOverlayWidget::refresh);
 
         // Rendering updates counters every frame. Sample the HUD on the GUI
         // thread instead of rebuilding a native label from those hot signals.
@@ -5220,6 +5228,7 @@ renderer_backend_ready:
     deferred_swap_thread->start(QThread::HighPriority);
 
     qml_engine = new QQmlEngine(this);
+    connect(TranslationManager::instance(), &TranslationManager::languageChanged, qml_engine, &QQmlEngine::retranslate);
     qml_engine->addImageProvider(QStringLiteral("svg"), new QmlSvgProvider);
     if (!qml_engine->incubationController())
         qml_engine->setIncubationController(quick_window->incubationController());
@@ -5227,6 +5236,25 @@ renderer_backend_ready:
 
     backend = new QmlBackend(settings, this);
     stats_overlay_widget = new StatsOverlayWidget(this, backend);
+#ifdef Q_OS_MACOS
+    // A parentless native menu bar serves the QWindow-based application.
+    auto *streamMenuBar = new QMenuBar;
+    streamMenuBar->setNativeMenuBar(true);
+    connect(this, &QObject::destroyed, streamMenuBar, &QObject::deleteLater);
+    auto *streamMenu = streamMenuBar->addMenu(tr("Stream"));
+    auto *statsAction = streamMenu->addAction(tr("Show Stream Stats During Gameplay"));
+    statsAction->setCheckable(true);
+    auto *qmlSettings = backend->qmlSettings();
+    statsAction->setChecked(qmlSettings->showStreamStats());
+    connect(statsAction, &QAction::triggered, qmlSettings, &QmlSettings::setShowStreamStats);
+    connect(qmlSettings, &QmlSettings::showStreamStatsChanged, statsAction, [statsAction, qmlSettings]() {
+        statsAction->setChecked(qmlSettings->showStreamStats());
+    });
+    connect(TranslationManager::instance(), &TranslationManager::languageChanged, streamMenuBar, [streamMenu, statsAction]() {
+        streamMenu->setTitle(tr("Stream"));
+        statsAction->setText(tr("Show Stream Stats During Gameplay"));
+    });
+#endif
     connect(backend, &QmlBackend::sessionChanged, this, [this, exit_app_on_stream_exit](StreamSession *s) {
         const bool preserve_startup_warmup = s && startup_warmup_preserve_next_session_change;
         startup_warmup_preserve_next_session_change = false;

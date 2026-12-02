@@ -120,6 +120,7 @@ Window {
                         streamMenuWindow.mainViewRequested();
                 }
                 KeyNavigation.right: volumeSlider
+                KeyNavigation.up: shadowBoost.visible ? shadowBoost.slider : null
                 Keys.onReturnPressed: clicked()
                 Keys.onEscapePressed: streamMenuWindow.closeRequested()
             }
@@ -388,8 +389,8 @@ Window {
                 if (!Chiaki.session)
                     return "";
                 if (Chiaki.session.connected)
-                    return qsTr("Connected to <b>%1</b>").arg(Chiaki.settings.streamerMode ? "hidden" : Chiaki.session.host);
-                return qsTr("Connecting to <b>%1</b>").arg(Chiaki.settings.streamerMode ? "hidden" : Chiaki.session.host);
+                    return qsTr("Connected to <b>%1</b>").arg(Chiaki.settings.streamerMode ? qsTr("hidden") : Chiaki.session.host);
+                return qsTr("Connecting to <b>%1</b>").arg(Chiaki.settings.streamerMode ? qsTr("hidden") : Chiaki.session.host);
             }
 
             RowLayout {
@@ -413,7 +414,7 @@ Window {
                             baseline: parent.baseline
                             rightMargin: 5
                         }
-                        text: visible ? "%1<font size=\"1\">%</font>".arg((((Chiaki.session && isFinite(Chiaki.session.averagePacketLoss)) ? Chiaki.session.averagePacketLoss : 0) * 100).toFixed(1)) : ""
+                        text: visible ? "%1<font size=\"1\">%</font>".arg((((Chiaki.session && isFinite(Chiaki.session.packetLoss60s)) ? Chiaki.session.packetLoss60s : 0) * 100).toFixed(1)) : ""
                         color: "#ef9a9a"
                         font.bold: true
                         font.pixelSize: 18

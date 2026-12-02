@@ -56,8 +56,21 @@ DialogView {
                 id: profileComboBox
                 Layout.preferredWidth: 400
                 firstInFocusChain: true
+                function profileLabel(value) {
+                    if (value === "default")
+                        return qsTr("Default")
+                    if (value === "create new profile")
+                        return qsTr("Create Profile")
+                    return value
+                }
+                displayText: profileLabel(currentText)
+                delegate: ItemDelegate {
+                    width: profileComboBox.width
+                    text: profileComboBox.profileLabel(modelData)
+                    highlighted: profileComboBox.highlightedIndex === index
+                }
                 model: Chiaki.settings.profiles
-                currentIndex: Math.max(0, model.indexOf(Chiaki.settings.currentProfile))
+                selectedIndex: Math.max(0, model.indexOf(Chiaki.settings.currentProfile))
                 lastInFocusChain: model[currentIndex] == "default" || model[currentIndex] == Chiaki.settings.currentProfile
             }
 

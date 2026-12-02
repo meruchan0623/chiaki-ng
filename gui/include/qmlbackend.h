@@ -132,7 +132,7 @@ public:
 
     QVariantList currentControllerMapping() const;
 
-    QString currentControllerType() const { return controller_mapping_controller_type; }
+    QString currentControllerType() const { return controller_mapping_controller_type == "Unidentified Controller" ? tr("Unidentified Controller") : controller_mapping_controller_type; }
 
     void controllerMappingChangeButton(QString button);
 

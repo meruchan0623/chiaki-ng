@@ -24,6 +24,8 @@ set(SOURCE_FILES
 	src/runtimelog.cpp
 	include/runtimecontrolserver.h
 	src/runtimecontrolserver.cpp
+	include/translationmanager.h
+	src/translationmanager.cpp
 	include/exception.h
 	src/main.cpp
 	include/discoverymanager.h

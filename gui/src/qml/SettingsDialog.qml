@@ -90,7 +90,7 @@ DialogView {
     function focusCurrentTabFirstItem() {
         let item = null;
         switch (bar.currentIndex) {
-        case 0: item = disconnectAction; break;
+        case 0: item = languageSelection; break;
         case 1: item = hwDecoderCombo; break;
         case 2: item = consoleSelection; break;
         case 3: item = audioOutDevice; break;
@@ -165,265 +165,242 @@ DialogView {
     }
 
     Item {
-        TabBar {
+        Rectangle {
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+            width: 196
+            color: "#151c26"
+            Rectangle { anchors.right: parent.right; height: parent.height; width: 1; color: "#293342" }
+        }
+        Column {
             id: bar
-            anchors {
-                top: parent.top
-                left: parent.left
-                right: parent.right
-                topMargin: 5
-            }
+            property int currentIndex: 0
+            function decrementCurrentIndex() { currentIndex = Math.max(0, currentIndex - 1) }
+            function incrementCurrentIndex() { currentIndex = Math.min(8, currentIndex + 1) }
+            anchors { top: parent.top; left: parent.left; margins: 16 }
+            width: 164
+            spacing: 6
             TabButton {
+                autoExclusive: false
+                checked: bar.currentIndex === 0
+                onClicked: bar.currentIndex = 0
                 id: general
                 text: qsTr("General")
+                width: bar.width
+                height: 46
                 focusPolicy: Qt.NoFocus
-                Image {
-                    anchors {
-                        left: general.right
-                        verticalCenter: parent.verticalCenter
-                        leftMargin: -15
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: "qrc:/icons/l1.svg"
-                    visible: bar.currentIndex == 1
+                contentItem: Label {
+                    text: parent.text
+                    leftPadding: 16
+                    verticalAlignment: Text.AlignVCenter
+                    color: parent.checked ? "#a8d7ff" : "#a7b3c4"
+                    font.pixelSize: 16
+                    font.weight: parent.checked ? Font.DemiBold : Font.Normal
+                }
+                background: Rectangle {
+                    radius: 8
+                    color: parent.checked ? "#233b52" : parent.hovered ? "#202b39" : "transparent"
+                    Behavior on color { ColorAnimation { duration: 120 } }
                 }
             }
-
             TabButton {
+                autoExclusive: false
+                checked: bar.currentIndex === 1
+                onClicked: bar.currentIndex = 1
                 id: video
                 text: qsTr("Video")
+                width: bar.width
+                height: 46
                 focusPolicy: Qt.NoFocus
-                Image {
-                    anchors {
-                        right: video.left
-                        verticalCenter: parent.verticalCenter
-                        rightMargin: -15
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: "qrc:/icons/r1.svg"
-                    visible: bar.currentIndex == 0
+                contentItem: Label {
+                    text: parent.text
+                    leftPadding: 16
+                    verticalAlignment: Text.AlignVCenter
+                    color: parent.checked ? "#a8d7ff" : "#a7b3c4"
+                    font.pixelSize: 16
+                    font.weight: parent.checked ? Font.DemiBold : Font.Normal
                 }
-                Image {
-                    anchors {
-                        left: video.right
-                        verticalCenter: parent.verticalCenter
-                        leftMargin: -15
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: "qrc:/icons/l1.svg"
-                    visible: bar.currentIndex == 2
+                background: Rectangle {
+                    radius: 8
+                    color: parent.checked ? "#233b52" : parent.hovered ? "#202b39" : "transparent"
+                    Behavior on color { ColorAnimation { duration: 120 } }
                 }
             }
-
             TabButton {
+                autoExclusive: false
+                checked: bar.currentIndex === 2
+                onClicked: bar.currentIndex = 2
                 id: stream
                 text: qsTr("Stream")
+                width: bar.width
+                height: 46
                 focusPolicy: Qt.NoFocus
-                Image {
-                    anchors {
-                        right: stream.left
-                        verticalCenter: parent.verticalCenter
-                        rightMargin: -15
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: "qrc:/icons/r1.svg"
-                    visible: bar.currentIndex == 1
+                contentItem: Label {
+                    text: parent.text
+                    leftPadding: 16
+                    verticalAlignment: Text.AlignVCenter
+                    color: parent.checked ? "#a8d7ff" : "#a7b3c4"
+                    font.pixelSize: 16
+                    font.weight: parent.checked ? Font.DemiBold : Font.Normal
                 }
-                Image {
-                    anchors {
-                        left: stream.right
-                        verticalCenter: parent.verticalCenter
-                        leftMargin: -15
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: "qrc:/icons/l1.svg"
-                    visible: bar.currentIndex == 3
+                background: Rectangle {
+                    radius: 8
+                    color: parent.checked ? "#233b52" : parent.hovered ? "#202b39" : "transparent"
+                    Behavior on color { ColorAnimation { duration: 120 } }
                 }
             }
-
             TabButton {
-                text: qsTr("Audio/Wifi")
+                autoExclusive: false
+                checked: bar.currentIndex === 3
+                onClicked: bar.currentIndex = 3
                 id: audio
+                text: qsTr("Audio/Wifi")
+                width: bar.width
+                height: 46
                 focusPolicy: Qt.NoFocus
-                Image {
-                    anchors {
-                        right: audio.left
-                        verticalCenter: parent.verticalCenter
-                        rightMargin: -15
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: "qrc:/icons/r1.svg"
-                    visible: bar.currentIndex == 2
+                contentItem: Label {
+                    text: parent.text
+                    leftPadding: 16
+                    verticalAlignment: Text.AlignVCenter
+                    color: parent.checked ? "#a8d7ff" : "#a7b3c4"
+                    font.pixelSize: 16
+                    font.weight: parent.checked ? Font.DemiBold : Font.Normal
                 }
-                Image {
-                    anchors {
-                        left: audio.right
-                        verticalCenter: parent.verticalCenter
-                        leftMargin: -15
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: "qrc:/icons/l1.svg"
-                    visible: bar.currentIndex == 4
+                background: Rectangle {
+                    radius: 8
+                    color: parent.checked ? "#233b52" : parent.hovered ? "#202b39" : "transparent"
+                    Behavior on color { ColorAnimation { duration: 120 } }
                 }
             }
-
             TabButton {
-                text: qsTr("Consoles")
+                autoExclusive: false
+                checked: bar.currentIndex === 4
+                onClicked: bar.currentIndex = 4
                 id: consoles
+                text: qsTr("Consoles")
+                width: bar.width
+                height: 46
                 focusPolicy: Qt.NoFocus
-                Image {
-                    anchors {
-                        right: consoles.left
-                        verticalCenter: parent.verticalCenter
-                        rightMargin: -15
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: "qrc:/icons/r1.svg"
-                    visible: bar.currentIndex == 3
+                contentItem: Label {
+                    text: parent.text
+                    leftPadding: 16
+                    verticalAlignment: Text.AlignVCenter
+                    color: parent.checked ? "#a8d7ff" : "#a7b3c4"
+                    font.pixelSize: 16
+                    font.weight: parent.checked ? Font.DemiBold : Font.Normal
                 }
-                Image {
-                    anchors {
-                        left: consoles.right
-                        verticalCenter: parent.verticalCenter
-                        leftMargin: -15
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: "qrc:/icons/l1.svg"
-                    visible: bar.currentIndex == 5
+                background: Rectangle {
+                    radius: 8
+                    color: parent.checked ? "#233b52" : parent.hovered ? "#202b39" : "transparent"
+                    Behavior on color { ColorAnimation { duration: 120 } }
                 }
             }
-
             TabButton {
-                text: qsTr("Keys")
+                autoExclusive: false
+                checked: bar.currentIndex === 5
+                onClicked: bar.currentIndex = 5
                 id: keys
+                text: qsTr("Keys")
+                width: bar.width
+                height: 46
                 focusPolicy: Qt.NoFocus
-                Image {
-                    anchors {
-                        right: keys.left
-                        verticalCenter: parent.verticalCenter
-                        rightMargin: -15
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: "qrc:/icons/r1.svg"
-                    visible: bar.currentIndex == 4
+                contentItem: Label {
+                    text: parent.text
+                    leftPadding: 16
+                    verticalAlignment: Text.AlignVCenter
+                    color: parent.checked ? "#a8d7ff" : "#a7b3c4"
+                    font.pixelSize: 16
+                    font.weight: parent.checked ? Font.DemiBold : Font.Normal
                 }
-                Image {
-                    anchors {
-                        left: keys.right
-                        verticalCenter: parent.verticalCenter
-                        leftMargin: -15
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: "qrc:/icons/l1.svg"
-                    visible: bar.currentIndex == 6
+                background: Rectangle {
+                    radius: 8
+                    color: parent.checked ? "#233b52" : parent.hovered ? "#202b39" : "transparent"
+                    Behavior on color { ColorAnimation { duration: 120 } }
                 }
             }
-
             TabButton {
-                text: qsTr("Controllers")
+                autoExclusive: false
+                checked: bar.currentIndex === 6
+                onClicked: bar.currentIndex = 6
                 id: controllers
+                text: qsTr("Controllers")
+                width: bar.width
+                height: 46
                 focusPolicy: Qt.NoFocus
-                Image {
-                    anchors {
-                        right: controllers.left
-                        verticalCenter: parent.verticalCenter
-                        rightMargin: -15
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: "qrc:/icons/r1.svg"
-                    visible: bar.currentIndex == 5
+                contentItem: Label {
+                    text: parent.text
+                    leftPadding: 16
+                    verticalAlignment: Text.AlignVCenter
+                    color: parent.checked ? "#a8d7ff" : "#a7b3c4"
+                    font.pixelSize: 16
+                    font.weight: parent.checked ? Font.DemiBold : Font.Normal
                 }
-                Image {
-                    anchors {
-                        left: controllers.right
-                        verticalCenter: parent.verticalCenter
-                        leftMargin: -15
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: "qrc:/icons/l1.svg"
-                    visible: bar.currentIndex == 7
+                background: Rectangle {
+                    radius: 8
+                    color: parent.checked ? "#233b52" : parent.hovered ? "#202b39" : "transparent"
+                    Behavior on color { ColorAnimation { duration: 120 } }
                 }
             }
-
             TabButton {
-                text: qsTr("Remote")
+                autoExclusive: false
+                checked: bar.currentIndex === 7
+                onClicked: bar.currentIndex = 7
                 id: remote
+                text: qsTr("Remote")
+                width: bar.width
+                height: 46
                 focusPolicy: Qt.NoFocus
-                Image {
-                    anchors {
-                        right: remote.left
-                        verticalCenter: parent.verticalCenter
-                        rightMargin: -15
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: "qrc:/icons/r1.svg"
-                    visible: bar.currentIndex == 6
+                contentItem: Label {
+                    text: parent.text
+                    leftPadding: 16
+                    verticalAlignment: Text.AlignVCenter
+                    color: parent.checked ? "#a8d7ff" : "#a7b3c4"
+                    font.pixelSize: 16
+                    font.weight: parent.checked ? Font.DemiBold : Font.Normal
                 }
-                Image {
-                    anchors {
-                        left: remote.right
-                        verticalCenter: parent.verticalCenter
-                        leftMargin: -15
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: "qrc:/icons/l1.svg"
-                    visible: bar.currentIndex == 8
+                background: Rectangle {
+                    radius: 8
+                    color: parent.checked ? "#233b52" : parent.hovered ? "#202b39" : "transparent"
+                    Behavior on color { ColorAnimation { duration: 120 } }
                 }
             }
-
             TabButton {
-                text: qsTr("Config")
+                autoExclusive: false
+                checked: bar.currentIndex === 8
+                onClicked: bar.currentIndex = 8
                 id: config
+                text: qsTr("Config")
+                width: bar.width
+                height: 46
                 focusPolicy: Qt.NoFocus
-                Image {
-                    anchors {
-                        left: config.left
-                        verticalCenter: parent.verticalCenter
-                        leftMargin: -15
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: "qrc:/icons/r1.svg"
-                    visible: bar.currentIndex == 7
+                contentItem: Label {
+                    text: parent.text
+                    leftPadding: 16
+                    verticalAlignment: Text.AlignVCenter
+                    color: parent.checked ? "#a8d7ff" : "#a7b3c4"
+                    font.pixelSize: 16
+                    font.weight: parent.checked ? Font.DemiBold : Font.Normal
+                }
+                background: Rectangle {
+                    radius: 8
+                    color: parent.checked ? "#233b52" : parent.hovered ? "#202b39" : "transparent"
+                    Behavior on color { ColorAnimation { duration: 120 } }
                 }
             }
+        }
+        Row {
+            id: navigationHints
+            anchors { left: parent.left; leftMargin: 48; bottom: parent.bottom; bottomMargin: 22 }
+            spacing: 20
+            Image { width: 28; height: 28; source: "qrc:/icons/l1.svg"; opacity: 0.5 }
+            Image { width: 28; height: 28; source: "qrc:/icons/r1.svg"; opacity: 0.5 }
         }
 
         StackLayout {
             anchors {
-                top: bar.bottom
-                left: parent.left
+                top: parent.top
+                left: bar.right
+                leftMargin: 36
+                rightMargin: 24
                 right: parent.right
                 bottom: parent.bottom
             }
@@ -460,8 +437,38 @@ DialogView {
                         GridLayout {
                             Layout.alignment: Qt.AlignHCenter
                             columns: 3
-                            rowSpacing: 5
+                            rowSpacing: 12
                             columnSpacing: 20
+
+                            Label {
+                                Layout.alignment: Qt.AlignRight
+                                text: qsTr("Language:")
+                            }
+
+                            C.ComboBox {
+                                id: languageSelection
+                                Layout.preferredWidth: 400
+                                firstInFocusChain: true
+                                textRole: "text"
+                                valueRole: "value"
+                                model: [
+                                    { text: qsTr("System default"), value: "system" },
+                                    { text: qsTr("Simplified Chinese"), value: "zh_CN" },
+                                    { text: qsTr("English"), value: "en" }
+                                ]
+                                selectedIndex: Chiaki.settings.language === "system" ? 0
+                                    : Chiaki.settings.language === "en" ? 2 : 1
+                                onActivated: index => {
+                                    Chiaki.settings.language = model[index].value;
+                                }
+                            }
+
+                            Label {
+                                color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
+                                text: qsTr("(Simplified Chinese)")
+                            }
 
                             Label {
                                 Layout.alignment: Qt.AlignRight
@@ -471,13 +478,14 @@ DialogView {
                         C.ComboBox {
                             id: disconnectAction
                             Layout.preferredWidth: 400
-                            firstInFocusChain: true
                             model: [qsTr("Do Nothing"), qsTr("Enter Sleep Mode"), qsTr("Ask")]
-                            currentIndex: Chiaki.settings.disconnectAction
+                            selectedIndex: Chiaki.settings.disconnectAction
                             onActivated: index => Chiaki.settings.disconnectAction = index
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(Ask)")
                         }
@@ -490,11 +498,13 @@ DialogView {
                         C.ComboBox {
                             Layout.preferredWidth: 400
                             model: [qsTr("Do Nothing"), qsTr("Enter Sleep Mode")]
-                            currentIndex: Chiaki.settings.suspendAction
+                            selectedIndex: Chiaki.settings.suspendAction
                             onActivated: index => Chiaki.settings.suspendAction = index
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(Do Nothing)")
                         }
@@ -518,6 +528,8 @@ DialogView {
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(Unchecked)")
                             visible: (typeof Chiaki.settings.steamDeckHaptics !== "undefined")
@@ -542,6 +554,8 @@ DialogView {
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(Unchecked)")
                             visible: typeof Chiaki.settings.verticalDeck !== "undefined"
@@ -555,11 +569,13 @@ DialogView {
                         C.ComboBox {
                             Layout.preferredWidth: 400
                             model: [qsTr("Audio and Video Enabled"), qsTr("Audio Disabled"), qsTr("Video Disabled"), qsTr("Audio and Video Disabled")]
-                            currentIndex: Chiaki.settings.audioVideoDisabled
+                            selectedIndex: Chiaki.settings.audioVideoDisabled
                             onActivated: index => Chiaki.settings.audioVideoDisabled = index
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(Audio and Video Enabled)")
                         }
@@ -602,6 +618,8 @@ DialogView {
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(Unchecked)")
                         }
@@ -627,7 +645,9 @@ DialogView {
                         }
 
                             Label {
-                                Layout.alignment: Qt.AlignRight
+                                color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                                 text: qsTr("(Checked)")
                             }
                         }
@@ -645,7 +665,7 @@ DialogView {
                             implicitContentWidthPolicy: ComboBox.WidestText
                             firstInFocusChain: false
                             model: [qsTr("Not Used"), qsTr("Cross"), qsTr("Moon"), qsTr("Box"), qsTr("Pyramid"), qsTr("Dpad Left"), qsTr("Dpad Right"), qsTr("Dpad Up"), qsTr("Dpad Down"), qsTr("L1"), qsTr("R1"), qsTr("L3"), qsTr("R3"), qsTr("Options"), qsTr("Share"), qsTr("Touchpad"), qsTr("PS")]
-                            currentIndex: Chiaki.settings.streamMenuShortcut1
+                            selectedIndex: Chiaki.settings.streamMenuShortcut1
                             onActivated: index => Chiaki.settings.streamMenuShortcut1 = index
                             KeyNavigation.priority: {
                                 if(!popup.visible)
@@ -664,7 +684,7 @@ DialogView {
                             implicitContentWidthPolicy: ComboBox.WidestText
                             firstInFocusChain: false
                             model: [qsTr("Not Used"), qsTr("Cross"), qsTr("Moon"), qsTr("Box"), qsTr("Pyramid"), qsTr("Dpad Left"), qsTr("Dpad Right"), qsTr("Dpad Up"), qsTr("Dpad Down"), qsTr("L1"), qsTr("R1"), qsTr("L3"), qsTr("R3"), qsTr("Options"), qsTr("Share"), qsTr("Touchpad"), qsTr("PS")]
-                            currentIndex: Chiaki.settings.streamMenuShortcut2
+                            selectedIndex: Chiaki.settings.streamMenuShortcut2
                             onActivated: index => Chiaki.settings.streamMenuShortcut2 = index
                             KeyNavigation.priority: {
                                 if(!popup.visible)
@@ -683,7 +703,7 @@ DialogView {
                             implicitContentWidthPolicy: ComboBox.WidestText
                             firstInFocusChain: false
                             model: [qsTr("Not Used"), qsTr("Cross"), qsTr("Moon"), qsTr("Box"), qsTr("Pyramid"), qsTr("Dpad Left"), qsTr("Dpad Right"), qsTr("Dpad Up"), qsTr("Dpad Down"), qsTr("L1"), qsTr("R1"), qsTr("L3"), qsTr("R3"), qsTr("Options"), qsTr("Share"), qsTr("Touchpad"), qsTr("PS")]
-                            currentIndex: Chiaki.settings.streamMenuShortcut3
+                            selectedIndex: Chiaki.settings.streamMenuShortcut3
                             onActivated: index => Chiaki.settings.streamMenuShortcut3 = index
                             KeyNavigation.priority: {
                                 if(!popup.visible)
@@ -702,7 +722,7 @@ DialogView {
                             implicitContentWidthPolicy: ComboBox.WidestText
                             firstInFocusChain: false
                             model: [qsTr("Not Used"), qsTr("Cross"), qsTr("Moon"), qsTr("Box"), qsTr("Pyramid"), qsTr("Dpad Left"), qsTr("Dpad Right"), qsTr("Dpad Up"), qsTr("Dpad Down"), qsTr("L1"), qsTr("R1"), qsTr("L3"), qsTr("R3"), qsTr("Options"), qsTr("Share"), qsTr("Touchpad"), qsTr("PS")]
-                            currentIndex: Chiaki.settings.streamMenuShortcut4
+                            selectedIndex: Chiaki.settings.streamMenuShortcut4
                             onActivated: index => Chiaki.settings.streamMenuShortcut4 = index
                             KeyNavigation.priority: {
                                 if(!popup.visible)
@@ -717,7 +737,9 @@ DialogView {
                         }
 
                             Label {
-                                Layout.alignment: Qt.AlignRight
+                                color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                                 text: qsTr("(L1+R1+L3+R3)")
                             }
                         }
@@ -749,8 +771,20 @@ DialogView {
                             horizontalCenter: parent.horizontalCenter
                         }
                         columns: 3
-                        rowSpacing: 10
+                        rowSpacing: 14
                         columnSpacing: 20
+
+                    Label {
+                        color: "#9eacbf"
+                        font.pixelSize: 14
+                        lineHeight: 1.35
+                        Layout.columnSpan: 3
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 880
+                        Layout.maximumWidth: 960
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Decode and display the video received from your console on this device. Set the video sent by the console on the Stream tab.")
+                    }
 
                         Label {
                             Layout.alignment: Qt.AlignRight
@@ -764,8 +798,21 @@ DialogView {
                         C.ComboBox {
                             id: hwDecoderCombo
                             Layout.preferredWidth: 220
+                            function decoderLabel(value) {
+                                if (value === "none")
+                                    return qsTr("None")
+                                if (value === "auto")
+                                    return qsTr("Auto")
+                                return value
+                            }
+                            displayText: decoderLabel(currentText)
+                            delegate: ItemDelegate {
+                                width: hwDecoderCombo.width
+                                text: hwDecoderCombo.decoderLabel(modelData)
+                                highlighted: hwDecoderCombo.highlightedIndex === index
+                            }
                             model: Chiaki.settings.availableDecoders
-                            currentIndex: Math.max(0, model.indexOf(Chiaki.settings.decoder))
+                            selectedIndex: Math.max(0, model.indexOf(Chiaki.settings.decoder))
                             KeyNavigation.priority: KeyNavigation.BeforeItem
                             KeyNavigation.up: hwDecoderCombo
                             KeyNavigation.right: zeroCopyCheck
@@ -789,8 +836,23 @@ DialogView {
                     }
 
                     Label {
-                        Layout.alignment: Qt.AlignRight
+                        color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                         text: qsTr("(Auto)")
+                    }
+
+
+                    Label {
+                        color: "#9eacbf"
+                        font.pixelSize: 14
+                        lineHeight: 1.35
+                        Layout.columnSpan: 3
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 880
+                        Layout.maximumWidth: 960
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Hardware decoding uses supported GPU decoders. Zero-copy avoids transferring decoded frames through CPU memory only when the decoder and renderer support it.")
                     }
 
                     Label {
@@ -803,12 +865,14 @@ DialogView {
                         Layout.preferredWidth: 400
                         popup.width: 500
                         model: [qsTr("Stream Resolution"), qsTr("Custom Resolution"), qsTr("Adjust Resolution Manually"), qsTr("Fullscreen"), qsTr("Zoom [adjust zoom using slider in stream menu]"), qsTr("Stretch")]
-                        currentIndex: Chiaki.settings.windowType
+                        selectedIndex: Chiaki.settings.windowType
                         onActivated: (index) => Chiaki.settings.windowType = index;
                     }
 
                     Label {
-                        Layout.alignment: Qt.AlignRight
+                        color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                         text: qsTr("(Fullscreen)")
                     }
 
@@ -839,7 +903,9 @@ DialogView {
                     }
 
                     Label {
-                        Layout.alignment: Qt.AlignRight
+                        color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                         text: qsTr("(1920)")
                         visible: Chiaki.settings.windowType == 1
                     }
@@ -871,9 +937,24 @@ DialogView {
                     }
 
                     Label {
-                        Layout.alignment: Qt.AlignRight
+                        color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                         text: qsTr("(1080)")
                         visible: Chiaki.settings.windowType == 1
+                    }
+
+
+                    Label {
+                        color: "#9eacbf"
+                        font.pixelSize: 14
+                        lineHeight: 1.35
+                        Layout.columnSpan: 3
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 880
+                        Layout.maximumWidth: 960
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Window size and fullscreen scaling affect only the local display, not the resolution sent by the console. Zoom crops the edges; Stretch may distort the picture.")
                     }
 
                     Label {
@@ -887,7 +968,9 @@ DialogView {
                     }
 
                     Label {
-                        Layout.alignment: Qt.AlignRight
+                        color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                         text: qsTr("(Unchecked)")
                     }
 
@@ -901,7 +984,9 @@ DialogView {
                     }
 
                     Label {
-                        Layout.alignment: Qt.AlignRight
+                        color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                         text: qsTr("(Checked)")
                     }
 
@@ -920,8 +1005,22 @@ DialogView {
                     }
 
                     Label {
-                        Layout.alignment: Qt.AlignRight
+                        color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                         text: qsTr("(Unchecked)")
+                    }
+
+                    Label {
+                        color: "#9eacbf"
+                        font.pixelSize: 14
+                        lineHeight: 1.35
+                        Layout.columnSpan: 3
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 880
+                        Layout.maximumWidth: 960
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Vertical sync synchronizes presentation with display refresh to reduce tearing, subject to renderer and system support.")
                     }
 
                     Label {
@@ -932,7 +1031,7 @@ DialogView {
                     C.ComboBox {
                         Layout.preferredWidth: 520
                         model: [qsTr("Fast"), qsTr("Default"), qsTr("High Quality"), qsTr("High Quality + Spatial Upscaling"), qsTr("High Quality + Advanced Spatial Upscaling"), qsTr("Custom")]
-                        currentIndex: Chiaki.settings.videoPreset
+                        selectedIndex: Chiaki.settings.videoPreset
                         onActivated: (index) => {
                             Chiaki.settings.videoPreset = index;
                             switch (index) {
@@ -947,8 +1046,23 @@ DialogView {
                     }
 
                     Label {
-                        Layout.alignment: Qt.AlignRight
+                        color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                         text: qsTr("(High Quality)")
+                    }
+
+
+                    Label {
+                        color: "#9eacbf"
+                        font.pixelSize: 14
+                        lineHeight: 1.35
+                        Layout.columnSpan: 3
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 880
+                        Layout.maximumWidth: 960
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Rendering presets control local image processing and scaling quality. Higher quality can require more GPU resources; Custom uses the detailed renderer settings.")
                     }
 
                     Label {
@@ -959,7 +1073,7 @@ DialogView {
                     C.ComboBox {
                         Layout.preferredWidth: 400
                         model: [qsTr("Direct Mapping"), qsTr("Frame Queue")]
-                        currentIndex: Chiaki.settings.directFrameMapping ? 0 : 1
+                        selectedIndex: Chiaki.settings.directFrameMapping ? 0 : 1
                         onActivated: (index) => {
                             const direct = index === 0;
                             if (direct === Chiaki.settings.directFrameMapping)
@@ -971,7 +1085,9 @@ DialogView {
                     }
 
                     Label {
-                        Layout.alignment: Qt.AlignRight
+                        color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                         text: qsTr("(Direct Mapping)")
                     }
 
@@ -984,13 +1100,27 @@ DialogView {
                         Layout.preferredWidth: 400
                         model: [qsTr("None"), qsTr("Oversample"), qsTr("Hermite"), qsTr("Linear"), qsTr("Cubic")]
                         enabled: !Chiaki.settings.directFrameMapping
-                        currentIndex: Chiaki.settings.directFrameMapping ? 0 : Chiaki.settings.placeboFrameMixer
+                        selectedIndex: Chiaki.settings.directFrameMapping ? 0 : Chiaki.settings.placeboFrameMixer
                         onActivated: index => Chiaki.settings.placeboFrameMixer = index
                     }
 
                     Label {
-                        Layout.alignment: Qt.AlignRight
+                        color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                         text: qsTr("(None)")
+                    }
+
+                    Label {
+                        color: "#9eacbf"
+                        font.pixelSize: 14
+                        lineHeight: 1.35
+                        Layout.columnSpan: 3
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 880
+                        Layout.maximumWidth: 960
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Direct Mapping displays the latest decoded frame without a frame queue. Frame Queue schedules frames by time and enables blending adjacent frames; None disables blending.")
                     }
 
                     Label {
@@ -1001,7 +1131,7 @@ DialogView {
                     C.ComboBox {
                         Layout.preferredWidth: 400
                         model: [qsTr("Vulkan"), qsTr("OpenGL")]
-                        currentIndex: Chiaki.settings.rendererBackend
+                        selectedIndex: Chiaki.settings.rendererBackend
                         onActivated: (index) => {
                             if (index === Chiaki.settings.rendererBackend)
                                 return;
@@ -1012,7 +1142,9 @@ DialogView {
                     }
 
                     Label {
-                        Layout.alignment: Qt.AlignRight
+                        color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                         text: qsTr("(Vulkan)")
                     }
 
@@ -1029,7 +1161,9 @@ DialogView {
                     }
 
                     Label {
-                        Layout.alignment: Qt.AlignRight
+                        color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                         text: qsTr("(Unchecked)")
                         visible: Chiaki.settings.rendererBackend == 0
                     }
@@ -1092,8 +1226,20 @@ DialogView {
                             horizontalCenter: parent.horizontalCenter
                         }
                         columns: 3
-                        rowSpacing: 10
+                        rowSpacing: 14
                         columnSpacing: 20
+
+                    Label {
+                        color: "#9eacbf"
+                        font.pixelSize: 14
+                        lineHeight: 1.35
+                        Layout.columnSpan: 3
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 880
+                        Layout.maximumWidth: 960
+                        wrapMode: Text.WordWrap
+                        text: qsTr("These presets request the video sent from PlayStation to this device and apply to the next connection. Local and Remote are connection presets, not upload and download directions.")
+                    }
 
                         Label {
                             Layout.alignment: Qt.AlignRight
@@ -1106,7 +1252,7 @@ DialogView {
                         Layout.preferredWidth: 400
                         Layout.alignment: Qt.AlignLeft
                         model: [qsTr("PS4"), qsTr("PS5")]
-                        currentIndex: selectedConsole
+                        selectedIndex: selectedConsole
                         onActivated: (index) => selectedConsole = index
                         firstInFocusChain: true
                         KeyNavigation.priority: {
@@ -1127,27 +1273,27 @@ DialogView {
 
                     Label {
                         Layout.alignment: Qt.AlignRight
-                        text: qsTr("")
+                        text: ""
                     }
 
                     Label {
                         Layout.alignment: Qt.AlignRight
-                        text: qsTr("")
+                        text: ""
                     }
 
                     Label {
                         Layout.alignment: Qt.AlignRight
-                        text: qsTr("")
+                        text: ""
                     }
 
                     Label {
                         Layout.alignment: Qt.AlignRight
-                        text: qsTr("")
+                        text: ""
                     }
 
                     Label {
                         Layout.alignment: Qt.AlignRight
-                        text: qsTr("")
+                        text: ""
                     }
 
                     Label {
@@ -1160,6 +1306,19 @@ DialogView {
                         text: qsTr("Remote")
                     }
 
+
+                    Label {
+                        color: "#9eacbf"
+                        font.pixelSize: 14
+                        lineHeight: 1.35
+                        Layout.columnSpan: 3
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 880
+                        Layout.maximumWidth: 960
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Local is used for direct connections to recognized private IP addresses. PSN connections, hostnames and other addresses use Remote.")
+                    }
+
                     Label {
                         Layout.alignment: Qt.AlignRight
                         text: qsTr("Resolution:")
@@ -1169,7 +1328,7 @@ DialogView {
                         id: resolutionLocalPS4
                         Layout.preferredWidth: 400
                         model: [qsTr("360p"), qsTr("540p"), qsTr("720p (Default)"), qsTr("1080p (PS5 and PS4 Pro)")]
-                        currentIndex: Chiaki.settings.resolutionLocalPS4 - 1
+                        selectedIndex: Chiaki.settings.resolutionLocalPS4 - 1
                         onActivated: (index) => {
                             Chiaki.settings.resolutionLocalPS4 = index + 1
                             Chiaki.settings.bitrateLocalPS4 = 0
@@ -1190,7 +1349,7 @@ DialogView {
                         id: resolutionRemotePS4
                         Layout.preferredWidth: 400
                         model: [qsTr("360p"), qsTr("540p"), qsTr("720p (Default)"), qsTr("1080p (PS5 and PS4 Pro)")]
-                        currentIndex: Chiaki.settings.resolutionRemotePS4 - 1
+                        selectedIndex: Chiaki.settings.resolutionRemotePS4 - 1
                         onActivated: (index) => {
                             Chiaki.settings.resolutionRemotePS4 = index + 1
                             Chiaki.settings.bitrateRemotePS4 = 0
@@ -1211,7 +1370,7 @@ DialogView {
                         id: resolutionLocalPS5
                         Layout.preferredWidth: 400
                         model: [qsTr("360p"), qsTr("540p"), qsTr("720p"), qsTr("1080p (Default)")]
-                        currentIndex: Chiaki.settings.resolutionLocalPS5 - 1
+                        selectedIndex: Chiaki.settings.resolutionLocalPS5 - 1
                         onActivated: (index) => {
                             Chiaki.settings.resolutionLocalPS5 = index + 1
                             Chiaki.settings.bitrateLocalPS5 = 0
@@ -1232,7 +1391,7 @@ DialogView {
                         id: resolutionRemotePS5
                         Layout.preferredWidth: 400
                         model: [qsTr("360p"), qsTr("540p"), qsTr("720p (Default)"), qsTr("1080p")]
-                        currentIndex: Chiaki.settings.resolutionRemotePS5 - 1
+                        selectedIndex: Chiaki.settings.resolutionRemotePS5 - 1
                         onActivated: (index) => {
                             Chiaki.settings.resolutionRemotePS5 = index + 1
                             Chiaki.settings.bitrateRemotePS5 = 0
@@ -1258,7 +1417,7 @@ DialogView {
                         id: fpsLocalPS4
                         Layout.preferredWidth: 400
                         model: [qsTr("30 fps"), qsTr("60 fps (Default)")]
-                        currentIndex: (Chiaki.settings.fpsLocalPS4 / 30) - 1
+                        selectedIndex: (Chiaki.settings.fpsLocalPS4 / 30) - 1
                         onActivated: (index) => Chiaki.settings.fpsLocalPS4 = (index + 1) * 30
                         visible: selectedConsole == SettingsDialog.Console.PS4
                         KeyNavigation.up: resolutionLocalPS4
@@ -1276,7 +1435,7 @@ DialogView {
                         id: fpsRemotePS4
                         Layout.preferredWidth: 400
                         model: [qsTr("30 fps"), qsTr("60 fps (Default)")]
-                        currentIndex: (Chiaki.settings.fpsRemotePS4 / 30) - 1
+                        selectedIndex: (Chiaki.settings.fpsRemotePS4 / 30) - 1
                         onActivated: (index) => Chiaki.settings.fpsRemotePS4 = (index + 1) * 30
                         visible: selectedConsole == SettingsDialog.Console.PS4
                         KeyNavigation.up: resolutionRemotePS4
@@ -1294,7 +1453,7 @@ DialogView {
                         id: fpsLocalPS5
                         Layout.preferredWidth: 400
                         model: [qsTr("30 fps"), qsTr("60 fps (Default)")]
-                        currentIndex: (Chiaki.settings.fpsLocalPS5 / 30) - 1
+                        selectedIndex: (Chiaki.settings.fpsLocalPS5 / 30) - 1
                         onActivated: (index) => Chiaki.settings.fpsLocalPS5 = (index + 1) * 30
                         visible: selectedConsole == SettingsDialog.Console.PS5
                         KeyNavigation.up: resolutionLocalPS5
@@ -1312,7 +1471,7 @@ DialogView {
                         id: fpsRemotePS5
                         Layout.preferredWidth: 400
                         model: [qsTr("30 fps"), qsTr("60 fps (Default)")]
-                        currentIndex: (Chiaki.settings.fpsRemotePS5 / 30) - 1
+                        selectedIndex: (Chiaki.settings.fpsRemotePS5 / 30) - 1
                         onActivated: (index) => Chiaki.settings.fpsRemotePS5 = (index + 1) * 30
                         visible: selectedConsole == SettingsDialog.Console.PS5
                         KeyNavigation.up: resolutionRemotePS5
@@ -1324,6 +1483,19 @@ DialogView {
                             else
                                 KeyNavigation.AfterItem
                         }
+                    }
+
+
+                    Label {
+                        color: "#9eacbf"
+                        font.pixelSize: 14
+                        lineHeight: 1.35
+                        Layout.columnSpan: 3
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 880
+                        Layout.maximumWidth: 960
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Resolution and frame rate describe the video requested from the console, not the size or refresh rate of this window.")
                     }
 
                     Label {
@@ -1464,6 +1636,19 @@ DialogView {
                         }
                     }
 
+
+                    Label {
+                        color: "#9eacbf"
+                        font.pixelSize: 14
+                        lineHeight: 1.35
+                        Layout.columnSpan: 3
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 880
+                        Layout.maximumWidth: 960
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Target video bitrate: console upload to this device (received here). Actual bitrate may vary. Changing resolution restores its default: 360p 2, 540p 6, 720p 10, 1080p 15 Mbps. Parentheses show that default, not a measured rate.")
+                    }
+
                     Label {
                         Layout.alignment: Qt.AlignRight
                         text: qsTr("Codec:")
@@ -1475,7 +1660,7 @@ DialogView {
                         Layout.preferredWidth: 400
                         property bool openGlBackend: Chiaki.settings.rendererBackend === 1
 						model: openGlBackend ? [qsTr("H264"), qsTr("H265 (Default)")] : [qsTr("H264"), qsTr("H265 (Default)"), qsTr("H265 HDR")]
-                        currentIndex: Chiaki.settings.codecLocalPS5
+                        selectedIndex: Chiaki.settings.codecLocalPS5
                         onActivated: (index) => Chiaki.settings.codecLocalPS5 = index
                         visible: selectedConsole == SettingsDialog.Console.PS5
                         Keys.onReturnPressed: {
@@ -1501,7 +1686,7 @@ DialogView {
                             Layout.preferredWidth: 400
                         property bool openGlBackend: Chiaki.settings.rendererBackend === 1
                         model: openGlBackend ? [qsTr("H264"), qsTr("H265 (Default)")] : [qsTr("H264"), qsTr("H265 (Default)"), qsTr("H265 HDR")]
-                            currentIndex: Chiaki.settings.codecRemotePS5
+                            selectedIndex: Chiaki.settings.codecRemotePS5
                             onActivated: (index) => Chiaki.settings.codecRemotePS5 = index
                             visible: selectedConsole == SettingsDialog.Console.PS5
                             lastInFocusChain: true
@@ -1546,7 +1731,7 @@ DialogView {
                     GridLayout {
                         id: audiowifigrid
                         columns: 3
-                        rowSpacing: 10
+                        rowSpacing: 14
                         columnSpacing: 20
                         onVisibleChanged: if (visible) Chiaki.settings.refreshAudioDevices()
 
@@ -1567,13 +1752,15 @@ DialogView {
                             popup.font.pixelSize: 16
                             firstInFocusChain: true
                             model: [qsTr("Auto")].concat(Chiaki.settings.availableAudioOutDevices)
-                            currentIndex: Math.max(0, model.indexOf(Chiaki.settings.audioOutDevice))
+                            selectedIndex: Math.max(0, model.indexOf(Chiaki.settings.audioOutDevice))
                             onActivated: (index) => Chiaki.settings.audioOutDevice = index ? model[index] : ""
                             KeyNavigation.down: audioInDevice
                             KeyNavigation.priority: popup.visible ? KeyNavigation.AfterItem : KeyNavigation.BeforeItem
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(Auto)")
                         }
@@ -1590,7 +1777,7 @@ DialogView {
                             popup.width: 700
                             popup.font.pixelSize: 16
                             model: [qsTr("Auto")].concat(Chiaki.settings.availableAudioInDevices)
-                            currentIndex: Math.max(0, model.indexOf(Chiaki.settings.audioInDevice))
+                            selectedIndex: Math.max(0, model.indexOf(Chiaki.settings.audioInDevice))
                             onActivated: (index) => Chiaki.settings.audioInDevice = index ? model[index] : ""
                             KeyNavigation.up: audioOutDevice
                             KeyNavigation.down: audioBufferSizeSlider
@@ -1598,6 +1785,8 @@ DialogView {
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(Auto)")
                         }
@@ -1630,6 +1819,8 @@ DialogView {
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(50 ms)")
                         }
@@ -1660,6 +1851,8 @@ DialogView {
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(100%)")
                         }
@@ -1675,6 +1868,8 @@ DialogView {
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(Unchecked)")
                         }
@@ -1693,6 +1888,8 @@ DialogView {
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(Unchecked)")
                             visible: typeof Chiaki.settings.speechProcessing !== "undefined"
@@ -1724,6 +1921,8 @@ DialogView {
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(6 dB)")
                             visible: if (typeof Chiaki.settings.speechProcessing !== "undefined") {Chiaki.settings.speechProcessing} else {false}
@@ -1755,6 +1954,8 @@ DialogView {
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(30 dB)")
                             visible: if (typeof Chiaki.settings.speechProcessing !== "undefined") {Chiaki.settings.speechProcessing} else {false}
@@ -1784,6 +1985,8 @@ DialogView {
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(3%)")
                         }
@@ -1812,6 +2015,8 @@ DialogView {
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(5%)")
                         }
@@ -1827,6 +2032,8 @@ DialogView {
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(Unchecked)")
                         }
@@ -1839,12 +2046,14 @@ DialogView {
                         C.CheckBox {
                             lastInFocusChain: true
                             checked: Chiaki.settings.showStreamStats
-                            onToggled: Chiaki.settings.showStreamStats = !Chiaki.settings.showStreamStats
+                            onToggled: Chiaki.settings.showStreamStats = checked
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
-                            text: qsTr("(Unchecked)")
+                            text: qsTr("(Checked)")
                         }
                     }
                 }
@@ -1921,7 +2130,7 @@ DialogView {
                             clip: true
                             model: Chiaki.settings.registeredHosts
                             delegate: ItemDelegate {
-                                text: "%1 (%2, %3)".arg(Chiaki.settings.streamerMode ? "hidden" : modelData.mac).arg(modelData.ps5 ? "PS5" : "PS4").arg(modelData.name)
+                                text: "%1 (%2, %3)".arg(Chiaki.settings.streamerMode ? qsTr("hidden") : modelData.mac).arg(modelData.ps5 ? "PS5" : "PS4").arg(modelData.name)
                                 height: 80
                                 width: parent ? parent.width : 0
                                 leftPadding: autoConnectButton.width + 40
@@ -2113,7 +2322,7 @@ DialogView {
                             }
                             model: Chiaki.hiddenHosts
                             delegate: ItemDelegate {
-                                text: "%1 (%2)".arg(Chiaki.settings.streamerMode ? "hidden" : modelData.mac).arg(modelData.name)
+                                text: "%1 (%2)".arg(Chiaki.settings.streamerMode ? qsTr("hidden") : modelData.mac).arg(modelData.name)
                                 height: 80
                                 width: parent ? parent.width : 0
 
@@ -2216,7 +2425,7 @@ DialogView {
 
                         Button {
                             id: resetAllKeys
-                            text: "Reset All Keys"
+                            text: qsTr("Reset All Keys")
                             Layout.alignment: Qt.AlignRight
                             property bool firstInFocusChain: true
                             property bool lastInFocusChain: false
@@ -2550,7 +2759,7 @@ DialogView {
                             Layout.alignment: Qt.AlignHCenter
                             id: controllerMappingChange
                             firstInFocusChain: true
-                            text: "Change Controller Mapping"
+                            text: qsTr("Change Controller Mapping")
                             onClicked: controllerMappingDialog.show({
                                 reset: false
                             });
@@ -2558,7 +2767,7 @@ DialogView {
                         C.Button {
                             Layout.alignment: Qt.AlignHCenter
                             id: controllerMappingReset
-                            text: "Reset Controller Mapping"
+                            text: qsTr("Reset Controller Mapping")
                             onClicked: controllerMappingDialog.show({
                                 reset: true
                             });
@@ -2581,7 +2790,9 @@ DialogView {
                             }
 
                             Label {
-                                Layout.alignment: Qt.AlignRight
+                                color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                                 text: qsTr("(Checked)")
                             }
                         }
@@ -2609,7 +2820,9 @@ DialogView {
                             }
 
                             Label {
-                                Layout.alignment: Qt.AlignRight
+                                color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                                 text: qsTr("(Checked)")
                             }
                         }
@@ -2671,7 +2884,7 @@ DialogView {
                                 implicitContentWidthPolicy: ComboBox.WidestText
                                 firstInFocusChain: false
                                 model: [qsTr("Not Used"), qsTr("Cross"), qsTr("Moon"), qsTr("Box"), qsTr("Pyramid"), qsTr("Dpad Left"), qsTr("Dpad Right"), qsTr("Dpad Up"), qsTr("Dpad Down"), qsTr("L1"), qsTr("R1"), qsTr("L3"), qsTr("R3"), qsTr("Options"), qsTr("Share"), qsTr("Touchpad"), qsTr("PS")]
-                                currentIndex: Chiaki.settings.dpadTouchShortcut1
+                                selectedIndex: Chiaki.settings.dpadTouchShortcut1
                                 onActivated: index => Chiaki.settings.dpadTouchShortcut1 = index
                                 KeyNavigation.priority: {
                                     if(!popup.visible)
@@ -2690,7 +2903,7 @@ DialogView {
                                 implicitContentWidthPolicy: ComboBox.WidestText
                                 firstInFocusChain: false
                                 model: [qsTr("Not Used"), qsTr("Cross"), qsTr("Moon"), qsTr("Box"), qsTr("Pyramid"), qsTr("Dpad Left"), qsTr("Dpad Right"), qsTr("Dpad Up"), qsTr("Dpad Down"), qsTr("L1"), qsTr("R1"), qsTr("L3"), qsTr("R3"), qsTr("Options"), qsTr("Share"), qsTr("Touchpad"), qsTr("PS")]
-                                currentIndex: Chiaki.settings.dpadTouchShortcut2
+                                selectedIndex: Chiaki.settings.dpadTouchShortcut2
                                 onActivated: index => Chiaki.settings.dpadTouchShortcut2 = index
                                 KeyNavigation.priority: {
                                     if(!popup.visible)
@@ -2709,7 +2922,7 @@ DialogView {
                                 implicitContentWidthPolicy: ComboBox.WidestText
                                 firstInFocusChain: false
                                 model: [qsTr("Not Used"), qsTr("Cross"), qsTr("Moon"), qsTr("Box"), qsTr("Pyramid"), qsTr("Dpad Left"), qsTr("Dpad Right"), qsTr("Dpad Up"), qsTr("Dpad Down"), qsTr("L1"), qsTr("R1"), qsTr("L3"), qsTr("R3"), qsTr("Options"), qsTr("Share"), qsTr("Touchpad"), qsTr("PS")]
-                                currentIndex: Chiaki.settings.dpadTouchShortcut3
+                                selectedIndex: Chiaki.settings.dpadTouchShortcut3
                                 onActivated: index => Chiaki.settings.dpadTouchShortcut3 = index
                                 KeyNavigation.priority: {
                                     if(!popup.visible)
@@ -2728,7 +2941,7 @@ DialogView {
                                 implicitContentWidthPolicy: ComboBox.WidestText
                                 firstInFocusChain: false
                                 model: [qsTr("Not Used"), qsTr("Cross"), qsTr("Moon"), qsTr("Box"), qsTr("Pyramid"), qsTr("Dpad Left"), qsTr("Dpad Right"), qsTr("Dpad Up"), qsTr("Dpad Down"), qsTr("L1"), qsTr("R1"), qsTr("L3"), qsTr("R3"), qsTr("Options"), qsTr("Share"), qsTr("Touchpad"), qsTr("PS")]
-                                currentIndex: Chiaki.settings.dpadTouchShortcut4
+                                selectedIndex: Chiaki.settings.dpadTouchShortcut4
                                 onActivated: index => Chiaki.settings.dpadTouchShortcut4 = index
                                 KeyNavigation.priority: {
                                     if(!popup.visible)
@@ -2743,7 +2956,9 @@ DialogView {
                             }
 
                             Label {
-                                Layout.alignment: Qt.AlignRight
+                                color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                                 text: qsTr("(L1+R1+dpad Up)")
                             }
                         }
@@ -2773,7 +2988,9 @@ DialogView {
                             }
 
                             Label {
-                                Layout.alignment: Qt.AlignRight
+                                color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                                 text: qsTr("(Unchecked)")
                             }
                         }
@@ -2799,12 +3016,14 @@ DialogView {
                                 id: rumbleHaptics
                                 Layout.preferredWidth: 400
                                 model: [qsTr("Off"), qsTr("Very Weak"), qsTr("Weak"), qsTr("Normal"), qsTr("Strong"), qsTr("Very Strong")]
-                                currentIndex: Chiaki.settings.rumbleHapticsIntensity
+                                selectedIndex: Chiaki.settings.rumbleHapticsIntensity
                                 onActivated: (index) => Chiaki.settings.rumbleHapticsIntensity = index;
                             }
 
                             Label {
-                                Layout.alignment: Qt.AlignRight
+                                color: "#8291a6"
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignRight
                                 text: qsTr("(Normal)")
                             }
                         }
@@ -2927,6 +3146,8 @@ DialogView {
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(Unchecked)")
                         }
@@ -2987,6 +3208,8 @@ DialogView {
                         }
 
                         Label {
+                            color: "#8291a6"
+                            font.pixelSize: 13
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(250)")
                             Layout.leftMargin: 100
@@ -3146,17 +3369,7 @@ DialogView {
                     Layout.preferredWidth: 400
                     verticalAlignment: Text.AlignTop
                     wrapMode: Text.Wrap
-                    text: "<h1>chiaki-ng</h1> by Street Pea, version %1
-                        <h2>Fork of Chiaki</h2> by Florian Markl at version 2.1.1
-
-                        <p>This program is free software: you can redistribute it and/or modify
-                        it under the terms of the GNU Affero General Public License version 3
-                        as published by the Free Software Foundation.</p>
-
-                        <p>This program is distributed in the hope that it will be useful,
-                        but WITHOUT ANY WARRANTY; without even the implied warranty of
-                        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-                        GNU General Public License for more details.</p>".arg(Qt.application.version)
+                    text: qsTr("<h1>chiaki-ng</h1> by Street Pea, version %1\n                        <h2>Fork of Chiaki</h2> by Florian Markl at version 2.1.1\n\n                        <p>This program is free software: you can redistribute it and/or modify\n                        it under the terms of the GNU Affero General Public License version 3\n                        as published by the Free Software Foundation.</p>\n\n                        <p>This program is distributed in the hope that it will be useful,\n                        but WITHOUT ANY WARRANTY; without even the implied warranty of\n                        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the\n                        GNU General Public License for more details.</p>").arg(Qt.application.version)
                 }
             }
         }

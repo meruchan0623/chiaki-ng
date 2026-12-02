@@ -1,4 +1,9 @@
 <RCC>
+  <qresource prefix="/translations">
+    <file alias="zh_CN_settings.json">../translations/zh_CN_settings.json</file>
+    <file alias="zh_CN_views.json">../translations/zh_CN_views.json</file>
+    <file alias="zh_CN_backend.json">../translations/zh_CN_backend.json</file>
+  </qresource>
   <qresource prefix="/icons">
     <file>settings-20px.svg</file>
     <file>add-24px.svg</file>

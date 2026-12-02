@@ -327,6 +327,8 @@ QmlBackend::QmlBackend(Settings *settings, QmlMainWindow *window)
     psn_connection_thread.start();
 
     setConnectState(PsnConnectState::NotStarted);
+    connect(settings_qml, &QmlSettings::languageChanged, this, &QmlBackend::hostsChanged);
+    connect(settings_qml, &QmlSettings::languageChanged, this, &QmlBackend::currentControllerTypeChanged);
     connect(settings_qml, &QmlSettings::audioVolumeChanged, this, &QmlBackend::updateAudioVolume);
     connect(settings_qml, &QmlSettings::displayShadowBoostChanged, window, [this] {
         this->window->setDisplayShadowBoost(settings_qml->displayShadowBoost());
@@ -890,7 +892,8 @@ QVariantList QmlBackend::hosts() const
         m["ps5"] = host.ps5;
         m["mac"] = host_mac.ToString();
         m["state"] = chiaki_discovery_host_state_string(host.state);
-                m["app"] = host.running_app_name;
+        m["stateText"] = tr(chiaki_discovery_host_state_string(host.state));
+        m["app"] = host.running_app_name;
         m["titleId"] = host.running_app_titleid;
         m["registered"] = registered;
         m["display"] = hidden ? false : true;
@@ -907,6 +910,7 @@ QVariantList QmlBackend::hosts() const
         m["duid"] = "";
         m["address"] = host.GetHost();
         m["state"] = "unknown";
+        m["stateText"] = tr("unknown");
         m["registered"] = false;
         m["display"] = discovered_manual_hosts.contains(host) ? false : true;
         if (host.GetRegistered() && settings->GetRegisteredHostRegistered(host.GetMAC())) {
@@ -1235,7 +1239,7 @@ void QmlBackend::createSession(const StreamSessionConnectInfo &connect_info)
             return;
 
         if (chiaki_quit_reason_is_error(reason)) {
-            QString m = tr("Chiaki Session has quit") + ":\n" + chiaki_quit_reason_string(reason);
+            QString m = tr("Chiaki Session has quit") + ":\n" + tr(chiaki_quit_reason_string(reason));
             if (!reason_str.isEmpty())
                 m += "\n" + tr("Reason") + ": \"" + reason_str + "\"";
             runtime_last_error = m;

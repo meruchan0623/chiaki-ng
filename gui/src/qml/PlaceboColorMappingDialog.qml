@@ -122,7 +122,7 @@ DialogView {
                         Layout.preferredWidth: 400
                         firstInFocusChain: true
                         model: [qsTr("Clip"), qsTr("Perceptual"), qsTr("Soft Clip"), qsTr("Relative"), qsTr("Saturation"), qsTr("Absolute"), qsTr("Desaturate"), qsTr("Darken"), qsTr("Highlight"), qsTr("Linear")]
-                        currentIndex: Chiaki.settings.placeboGamutMappingFunction
+                        selectedIndex: Chiaki.settings.placeboGamutMappingFunction
                         onActivated: index => Chiaki.settings.placeboGamutMappingFunction = index
                     }
 
@@ -440,7 +440,7 @@ DialogView {
                         Layout.preferredWidth: 400
                         firstInFocusChain: true
                         model: [qsTr("Clip"), qsTr("Spline"), qsTr("St2094-40"), qsTr("St-2094-10"), qsTr("Bt2390"), qsTr("Bt2446a"), qsTr("Reinhard"), qsTr("Mobius"), qsTr("Hable"), qsTr("Gamma"), qsTr("Linear"), qsTr("Linear Light")]
-                        currentIndex: Chiaki.settings.placeboToneMappingFunction
+                        selectedIndex: Chiaki.settings.placeboToneMappingFunction
                         onActivated: index => Chiaki.settings.placeboToneMappingFunction = index
                     }
 
@@ -842,7 +842,7 @@ DialogView {
                         Layout.preferredWidth: 400
                         firstInFocusChain: true
                         model: [qsTr("Any"), qsTr("None"), qsTr("HDR10"), qsTr("HDR10 Plus"), qsTr("Cie_y")]
-                        currentIndex: Chiaki.settings.placeboToneMappingMetadata
+                        selectedIndex: Chiaki.settings.placeboToneMappingMetadata
                         onActivated: index => Chiaki.settings.placeboToneMappingMetadata = index
                     }
 

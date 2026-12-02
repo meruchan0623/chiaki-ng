@@ -7,6 +7,7 @@ import org.streetpea.chiaking
 
 Pane {
     padding: 0
+    background: Rectangle { color: "#10151d" }
     id: consolePane
     StackView.onActivated: {
         forceActiveFocus(Qt.TabFocusReason);
@@ -46,6 +47,11 @@ Pane {
     Keys.onNoPressed: if (hostsView.currentItem) hostsView.currentItem.deleteHost()
     Keys.onEscapePressed: root.showConfirmDialog(qsTr("Quit"), qsTr("Are you sure you want to quit?"), () => Qt.quit())
     Keys.onPressed: (event) => {
+        if (event.key === Qt.Key_Comma && (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier))) {
+            root.showSettingsDialog();
+            event.accepted = true;
+            return;
+        }
         if (event.modifiers)
             return;
         switch (event.key) {
@@ -75,7 +81,11 @@ Pane {
             left: parent.left
             right: parent.right
         }
-        height: 80
+        height: 76
+        background: Rectangle {
+            color: "#151c26"
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#293342" }
+        }
 
         RowLayout {
             anchors {
@@ -86,22 +96,30 @@ Pane {
 
             Button {
                 Layout.fillHeight: true
-                Layout.preferredWidth: 100
+                Layout.preferredWidth: 56
                 flat: true
                 text: "×"
-                font.pixelSize: 60
+                font.pixelSize: 30
                 focusPolicy: Qt.NoFocus
                 onClicked: Qt.quit()
                 Material.roundedScale: Material.SmallScale
             }
 
+            Label {
+                text: "chiaki-ng"
+                font.pixelSize: 22
+                font.weight: Font.DemiBold
+                color: "#e5ebf3"
+                Layout.leftMargin: 8
+            }
             Item { Layout.fillWidth: true }
 
             Button {
                 Layout.fillHeight: true
-                Layout.preferredWidth: 350
+                Layout.preferredWidth: implicitWidth + 32
                 flat: true
-                text: "Create Steam Shortcut"
+                rightPadding: 48
+                text: qsTr("Create Steam Shortcut")
                 focusPolicy: Qt.NoFocus
                 onClicked: root.showSteamShortcutDialog(false)
                 Material.roundedScale: Material.SmallScale
@@ -121,9 +139,9 @@ Pane {
 
             Button {
                 Layout.fillHeight: true
-                Layout.preferredWidth: 400
+                Layout.preferredWidth: implicitWidth + 32
                 flat: true
-                text: "Refresh PSN Hosts"
+                text: qsTr("Refresh PSN Hosts")
                 icon.source: "qrc:/icons/r1.svg"
                 focusPolicy: Qt.NoFocus
                 onClicked: Chiaki.refreshPsnToken();
@@ -131,20 +149,13 @@ Pane {
                 visible: Chiaki.settings.psnAuthToken
             }
 
-            Button {
-                Layout.fillHeight: true
-                Layout.preferredWidth: 400
-                flat: true
-                focusPolicy: Qt.NoFocus
-                Material.roundedScale: Material.SmallScale
-                visible: !Chiaki.settings.psnAuthToken
-            }
 
             Button {
                 Layout.fillHeight: true
-                Layout.preferredWidth: 300
+                Layout.preferredWidth: implicitWidth + 48
                 flat: true
-                text: "Add Manual Host"
+                leftPadding: 48
+                text: qsTr("Add Manual Host")
                 focusPolicy: Qt.NoFocus
                 onClicked: root.showManualHostDialog()
                 Material.roundedScale: Material.SmallScale
@@ -164,11 +175,11 @@ Pane {
             Button {
                 id: settingsButton
                 Layout.fillHeight: true
-                Layout.preferredWidth: 100
+                Layout.preferredWidth: 56
                 flat: true
                 icon.source: "qrc:/icons/settings-20px.svg";
-                icon.width: 50
-                icon.height: 50
+                icon.width: 24
+                icon.height: 24
                 focusPolicy: Qt.NoFocus
                 onClicked: root.showSettingsDialog()
                 Material.roundedScale: Material.SmallScale
@@ -176,17 +187,30 @@ Pane {
         }
     }
 
+    Label {
+        id: hostsHeading
+        anchors { top: toolBar.bottom; topMargin: 32; left: hostsView.left }
+        text: qsTr("Consoles")
+        font.pixelSize: 30
+        font.weight: Font.DemiBold
+    }
+
     ListView {
         id: hostsView
         keyNavigationWraps: true
         anchors {
-            top: toolBar.bottom
+            top: hostsHeading.bottom
+            topMargin: 24
             left: parent.left
+            leftMargin: Math.max(32, (consolePane.width - 1280) / 2)
+            rightMargin: Math.max(32, (consolePane.width - 1280) / 2)
             right: parent.right
             bottom: parent.bottom
-            bottomMargin: 50
+            bottomMargin: 100
         }
         clip: true
+        spacing: 12
+        ScrollBar.vertical: ScrollBar {}
         model: Chiaki.hosts
         onCountChanged: {
             if(!hostsView.currentItem)
@@ -209,8 +233,15 @@ Pane {
             visible: modelData.display
             id: delegate
             width: parent ? parent.width : 0
-            height: modelData.display ? 180 : 0
+            height: modelData.display ? 196 : 0
             highlighted: ListView.isCurrentItem
+            background: Rectangle {
+                radius: 14
+                color: delegate.highlighted ? "#1c2d3f" : delegate.hovered ? "#1d2937" : "#18212d"
+                border.width: delegate.highlighted ? 2 : 1
+                border.color: delegate.highlighted ? "#69baff" : "#2b3747"
+                Behavior on color { ColorAnimation { duration: 140 } }
+            }
             onClicked: connectToHost()
 
             function connectToHost() {
@@ -241,31 +272,48 @@ Pane {
             RowLayout {
                 anchors {
                     fill: parent
-                    leftMargin: 30
-                    rightMargin: 10
-                    topMargin: 10
-                    bottomMargin: 10
+                    leftMargin: 28
+                    rightMargin: 24
+                    topMargin: 20
+                    bottomMargin: 20
                 }
-                spacing: 50
+                spacing: 28
 
                 Image {
                     Layout.fillHeight: true
-                    Layout.preferredWidth: 150
+                    Layout.preferredWidth: 110
                     fillMode: Image.PreserveAspectFit
                     source: "image://svg/console-ps" + (modelData.ps5 ? "5" : "4") + (modelData.state == "standby" ? "#light_standby" : "#light_on")
                     sourceSize: Qt.size(width, height)
                 }
 
-                Label {
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 360
+                    spacing: 10
+                    Label {
+                        Layout.fillWidth: true
+                        font.pixelSize: 24
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                        text: modelData.name
+                            ? (!modelData.discovered && !modelData.manual && !modelData.ps5 && modelData.duid && modelData.name === "Main PS4 Console"
+                                ? qsTr("Main PS4 Console") : modelData.name)
+                            : (modelData.ps5 ? "PlayStation 5" : "PlayStation 4")
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        color: "#9eacbf"
+                        font.pixelSize: 14
+                        lineHeight: 1.35
+                        elide: Text.ElideRight
                     Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
                     text: {
                         let t = "";
-                        if (modelData.name)
-                            t += modelData.name + "\n";
                         if (modelData.address)
-                            t += qsTr("Address: %1").arg(Chiaki.settings.streamerMode ? "hidden" : modelData.address);
+                            t += qsTr("Address: %1").arg(Chiaki.settings.streamerMode ? qsTr("hidden") : modelData.address);
                         if (modelData.mac)
-                            t += "\n" + qsTr("ID: %1 (%2)").arg(Chiaki.settings.streamerMode ? "hidden" : modelData.mac).arg(modelData.registered ? qsTr("registered") : qsTr("unregistered"));
+                            t += "\n" + qsTr("ID: %1 (%2)").arg(Chiaki.settings.streamerMode ? qsTr("hidden") : modelData.mac).arg(modelData.registered ? qsTr("registered") : qsTr("unregistered"));
                         if (modelData.duid)
                         {
                             if(modelData.discovered)
@@ -289,14 +337,20 @@ Pane {
                         return t;
                     }
                 }
+                }
 
                 Label {
                     Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
+                    Layout.maximumWidth: 280
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 14
+                    lineHeight: 1.4
+                    color: modelData.state == "standby" ? "#e7bc76" : "#9bcbb9"
                     text: {
                         let t = "";
                         if(modelData.duid)
                             return t;
-                        t += qsTr("State: %1").arg(modelData.state);
+                        t += qsTr("State: %1").arg(modelData.stateText);
                         if(!modelData.discovered)
                             return t;
                         if (modelData.app)
@@ -317,8 +371,8 @@ Pane {
                         Layout.alignment: Qt.AlignCenter
                         text: modelData.manual ? qsTr("Delete") : qsTr("Hide")
                         flat: true
-                        padding: 20
-                        leftPadding: delegate.highlighted ? 50 : undefined
+                        padding: 10
+                        leftPadding: 46
                         focusPolicy: Qt.NoFocus
                         visible: modelData.manual || (modelData.discovered && !modelData.registered)
                         onClicked: delegate.deleteHost()
@@ -342,8 +396,8 @@ Pane {
                         Layout.alignment: Qt.AlignCenter
                         text: qsTr("Wake Up")
                         flat: true
-                        padding: 20
-                        leftPadding: delegate.highlighted ? 50 : undefined
+                        padding: 10
+                        leftPadding: 46
                         visible: modelData.registered && !modelData.duid && !modelData.discovered
                         focusPolicy: Qt.NoFocus
                         onClicked: delegate.wakeUpHost()
@@ -367,8 +421,8 @@ Pane {
                         Layout.alignment: Qt.AlignCenter
                         text: qsTr("Update Console Pin")
                         flat: true
-                        padding: 20
-                        leftPadding: delegate.highlighted ? 50 : undefined
+                        padding: 10
+                        leftPadding: 46
                         visible: modelData.registered
                         focusPolicy: Qt.NoFocus
                         onClicked: delegate.setConsolePin()
@@ -399,14 +453,14 @@ Pane {
             margins: 20
         }
         icon.source: "qrc:/icons/discover-" + (checked ? "" : "off-") + "24px.svg"
-        icon.width: 50
-        icon.height: 50
-        padding: 20
+        icon.width: 24
+        icon.height: 24
+        padding: 10
         focusPolicy: Qt.NoFocus
         checkable: true
         checked: Chiaki.discoveryEnabled
         onToggled: Chiaki.discoveryEnabled = !Chiaki.discoveryEnabled
-        Material.background: Material.accent
+        Material.background: checked ? "#284761" : "#25303e"
     }
 
     Label {
@@ -415,12 +469,15 @@ Pane {
             bottom: parent.bottom
             margins: 20
         }
+        color: "#8291a6"
+        font.pixelSize: 13
         text: Qt.application.version
     }
 
     Image {
         id: logoImage
         anchors.centerIn: parent
+        visible: !Chiaki.hosts.some(host => host.display)
         source: "qrc:/icons/chiaking-logo-white.svg"
         sourceSize: Qt.size(Math.min(parent.width, parent.height) / 2, Math.min(parent.width, parent.height) / 2)
 
@@ -428,7 +485,7 @@ Pane {
             target: logoImage
             property: "opacity"
             from: 0.05
-            to: 0.20
+            to: 0.10
             duration: 1000
             easing.type: Easing.OutCubic
             running: true

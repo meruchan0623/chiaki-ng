@@ -56,7 +56,11 @@ Item {
             left: parent.left
             right: parent.right
         }
-        height: 80
+        height: 76
+        background: Rectangle {
+            color: "#151c26"
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#293342" }
+        }
 
         RowLayout {
             anchors {
@@ -67,7 +71,7 @@ Item {
 
             Button {
                 Layout.fillHeight: true
-                Layout.preferredWidth: 100
+                Layout.preferredWidth: 56
                 flat: true
                 text: "❮"
                 focusPolicy: Qt.NoFocus
@@ -97,25 +101,27 @@ Item {
 
         Label {
             id: titleLabel
-            anchors.centerIn: parent
+            anchors { left: parent.left; leftMargin: 88; verticalCenter: parent.verticalCenter }
             horizontalAlignment: Qt.AlignHCenter
             verticalAlignment: Qt.AlignVCenter
             font.bold: true
-            font.pixelSize: 26
+            font.pixelSize: 24
         }
 
         Label {
             id: headerLabel
             anchors {
-                top: parent.top
                 left: titleLabel.right
+                leftMargin: 32
+                rightMargin: okButton.visible ? okButton.width + 30 : 28
                 right: parent.right
                 verticalCenter: parent.verticalCenter
             }
-            horizontalAlignment: Qt.AlignHCenter
+            horizontalAlignment: Qt.AlignRight
             verticalAlignment: Qt.AlignVCenter
-            font.bold: true
-            font.pixelSize: 14
+            color: "#93a1b5"
+            elide: Text.ElideRight
+            font.pixelSize: 13
         }
     }
 

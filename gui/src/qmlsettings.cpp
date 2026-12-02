@@ -1,4 +1,5 @@
 #include "qmlsettings.h"
+#include "translationmanager.h"
 #include "sessionlog.h"
 
 #include <QSet>
@@ -63,6 +64,8 @@ QmlSettings::QmlSettings(Settings *settings, QObject *parent)
     if (settings->GetLogVerbose())
         QLoggingCategory::setFilterRules(QStringLiteral("chiaki.gui.debug=true"));
 
+    connect(TranslationManager::instance(), &TranslationManager::languageChanged, this, &QmlSettings::languageChanged);
+    connect(TranslationManager::instance(), &TranslationManager::languageChanged, this, &QmlSettings::controllerMappingChanged);
     connect(settings, &Settings::RegisteredHostsUpdated, this, &QmlSettings::registeredHostsChanged);
     connect(settings, &Settings::ProfilesUpdated, this, &QmlSettings::profilesChanged);
 }
@@ -511,7 +514,6 @@ int QmlSettings::displayTargetContrast() const
 void QmlSettings::setDisplayTargetContrast(int contrast)
 {
     settings->SetDisplayTargetContrast(contrast);
-    emit displayShadowBoostChanged();
     emit displayTargetContrastChanged();
 }
 
@@ -1935,6 +1937,7 @@ void QmlSettings::refreshAllKeys()
     emit noiseSuppressLevelChanged();
     emit echoSuppressLevelChanged();
 #endif
+    emit displayShadowBoostChanged();
     emit displayTargetContrastChanged();
     emit displayTargetPeakChanged();
     emit displayTargetPrimChanged();
@@ -2125,4 +2128,14 @@ void QmlSettings::importPlaceboSettings()
         return;
     settings->ImportPlaceboSettings(std::move(fileName));;
     refreshAllPlaceboKeys();
+}
+
+QString QmlSettings::language() const
+{
+    return TranslationManager::instance()->language();
+}
+
+void QmlSettings::setLanguage(const QString &language)
+{
+    TranslationManager::instance()->setLanguage(language);
 }

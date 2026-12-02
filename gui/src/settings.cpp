@@ -2368,48 +2368,53 @@ void Settings::SaveControllerMappings(QSettings *qsettings)
 	qsettings->endArray();
 }
 
-QString Settings::GetChiakiControllerButtonName(int button)
+static const char *ControllerButtonSourceName(int button)
 {
 	switch(button)
 	{
-		case CHIAKI_CONTROLLER_BUTTON_CROSS      : return tr("Cross");
-		case CHIAKI_CONTROLLER_BUTTON_MOON       : return tr("Moon");
-		case CHIAKI_CONTROLLER_BUTTON_BOX        : return tr("Box");
-		case CHIAKI_CONTROLLER_BUTTON_PYRAMID    : return tr("Pyramid");
-		case CHIAKI_CONTROLLER_BUTTON_DPAD_LEFT  : return tr("D-Pad Left");
-		case CHIAKI_CONTROLLER_BUTTON_DPAD_RIGHT : return tr("D-Pad Right");
-		case CHIAKI_CONTROLLER_BUTTON_DPAD_UP    : return tr("D-Pad Up");
-		case CHIAKI_CONTROLLER_BUTTON_DPAD_DOWN  : return tr("D-Pad Down");
-		case CHIAKI_CONTROLLER_BUTTON_L1         : return tr("L1");
-		case CHIAKI_CONTROLLER_BUTTON_R1         : return tr("R1");
-		case CHIAKI_CONTROLLER_BUTTON_L3         : return tr("L3");
-		case CHIAKI_CONTROLLER_BUTTON_R3         : return tr("R3");
-		case CHIAKI_CONTROLLER_BUTTON_OPTIONS    : return tr("Options");
-		case CHIAKI_CONTROLLER_BUTTON_SHARE      : return tr("Share");
-		case CHIAKI_CONTROLLER_BUTTON_TOUCHPAD   : return tr("Touchpad");
-		case CHIAKI_CONTROLLER_BUTTON_PS         : return tr("PS");
-		case CHIAKI_CONTROLLER_ANALOG_BUTTON_L2  : return tr("L2");
-		case CHIAKI_CONTROLLER_ANALOG_BUTTON_R2  : return tr("R2");
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_UP)    : return tr("Left Stick Right");
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP)    : return tr("Left Stick Up");
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X_UP)   : return tr("Right Stick Right");
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y_UP)   : return tr("Right Stick Up");
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_DOWN)  : return tr("Left Stick Left");
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN)  : return tr("Left Stick Down");
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X_DOWN) : return tr("Right Stick Left");
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y_DOWN) : return tr("Right Stick Down");
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X) : return tr("Left Stick X");
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y) : return tr("Left Stick Y");
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X) : return tr("Right Stick X");
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y) : return tr("Right Stick Y");
-		case static_cast<int>(ControllerButtonExt::MISC1) : return tr("MIC");
+		case CHIAKI_CONTROLLER_BUTTON_CROSS      : return "Cross";
+		case CHIAKI_CONTROLLER_BUTTON_MOON       : return "Moon";
+		case CHIAKI_CONTROLLER_BUTTON_BOX        : return "Box";
+		case CHIAKI_CONTROLLER_BUTTON_PYRAMID    : return "Pyramid";
+		case CHIAKI_CONTROLLER_BUTTON_DPAD_LEFT  : return "D-Pad Left";
+		case CHIAKI_CONTROLLER_BUTTON_DPAD_RIGHT : return "D-Pad Right";
+		case CHIAKI_CONTROLLER_BUTTON_DPAD_UP    : return "D-Pad Up";
+		case CHIAKI_CONTROLLER_BUTTON_DPAD_DOWN  : return "D-Pad Down";
+		case CHIAKI_CONTROLLER_BUTTON_L1         : return "L1";
+		case CHIAKI_CONTROLLER_BUTTON_R1         : return "R1";
+		case CHIAKI_CONTROLLER_BUTTON_L3         : return "L3";
+		case CHIAKI_CONTROLLER_BUTTON_R3         : return "R3";
+		case CHIAKI_CONTROLLER_BUTTON_OPTIONS    : return "Options";
+		case CHIAKI_CONTROLLER_BUTTON_SHARE      : return "Share";
+		case CHIAKI_CONTROLLER_BUTTON_TOUCHPAD   : return "Touchpad";
+		case CHIAKI_CONTROLLER_BUTTON_PS         : return "PS";
+		case CHIAKI_CONTROLLER_ANALOG_BUTTON_L2  : return "L2";
+		case CHIAKI_CONTROLLER_ANALOG_BUTTON_R2  : return "R2";
+		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_UP)    : return "Left Stick Right";
+		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP)    : return "Left Stick Up";
+		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X_UP)   : return "Right Stick Right";
+		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y_UP)   : return "Right Stick Up";
+		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_DOWN)  : return "Left Stick Left";
+		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN)  : return "Left Stick Down";
+		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X_DOWN) : return "Right Stick Left";
+		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y_DOWN) : return "Right Stick Down";
+		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X) : return "Left Stick X";
+		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y) : return "Left Stick Y";
+		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X) : return "Right Stick X";
+		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y) : return "Right Stick Y";
+		case static_cast<int>(ControllerButtonExt::MISC1) : return "MIC";
 		default: return "Unknown";
 	}
 }
 
+QString Settings::GetChiakiControllerButtonName(int button)
+{
+	return tr(ControllerButtonSourceName(button));
+}
+
 void Settings::SetControllerButtonMapping(int chiaki_button, Qt::Key key)
 {
-	auto button_name = GetChiakiControllerButtonName(chiaki_button).replace(' ', '_').toLower();
+	auto button_name = QString::fromLatin1(ControllerButtonSourceName(chiaki_button)).replace(' ', '_').toLower();
 	settings.setValue("keymap/" + button_name, QKeySequence(key).toString());
 }
 
@@ -2450,7 +2455,7 @@ QMap<int, Qt::Key> Settings::GetControllerMapping()
 	auto chiaki_buttons = result.keys();
 	for(auto chiaki_button : chiaki_buttons)
 	{
-		auto button_name = GetChiakiControllerButtonName(chiaki_button).replace(' ', '_').toLower();
+		auto button_name = QString::fromLatin1(ControllerButtonSourceName(chiaki_button)).replace(' ', '_').toLower();
 		if(settings.contains("keymap/" + button_name))
 			result[static_cast<int>(chiaki_button)] = QKeySequence(settings.value("keymap/" + button_name).toString())[0].key();
 	}
@@ -2495,7 +2500,7 @@ void Settings::ClearKeyMapping()
 	auto chiaki_buttons = result.keys();
 	for(auto chiaki_button : chiaki_buttons)
 	{
-		auto button_name = GetChiakiControllerButtonName(chiaki_button).replace(' ', '_').toLower();
+		auto button_name = QString::fromLatin1(ControllerButtonSourceName(chiaki_button)).replace(' ', '_').toLower();
 		if(settings.contains("keymap/" + button_name))
 			settings.remove("keymap/" + button_name);
 	}

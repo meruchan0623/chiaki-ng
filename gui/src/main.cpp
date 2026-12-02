@@ -15,6 +15,7 @@ int main(int argc, char *argv[]) { return real_main(argc, argv); }
 
 #include <streamsession.h>
 #include <settings.h>
+#include <translationmanager.h>
 #include <host.h>
 #include <controllermanager.h>
 #include <discoverymanager.h>
@@ -142,6 +143,7 @@ int real_main(int argc, char *argv[])
 	QtWebEngineQuick::initialize();
 #endif
 	QApplication app(argc, argv);
+	new TranslationManager(&app);
 
 #ifdef Q_OS_MACOS
 	QGuiApplication::setWindowIcon(QIcon(":/icons/chiaking_macos.svg"));
@@ -161,14 +163,13 @@ int real_main(int argc, char *argv[])
 #endif
 
 	parser.addPositionalArgument("command", cmds.join(", "));
-	parser.addPositionalArgument("nickname", "Needed for stream command to get credentials for connecting. "
-			"Use 'list' to get the nickname.");
-	parser.addPositionalArgument("host", "Address to connect to (when using the stream command).");
+	parser.addPositionalArgument("nickname", QCoreApplication::translate("CommandLine", "Needed for stream command to get credentials for connecting. Use 'list' to get the nickname."));
+	parser.addPositionalArgument("host", QCoreApplication::translate("CommandLine", "Address to connect to (when using the stream command)."));
 
 	QCommandLineOption profile_option("profile", "", "profile", "Configuration profile");
 	parser.addOption(profile_option);
 
-	QCommandLineOption stream_exit_option("exit-app-on-stream-exit", "Exit the GUI application when the stream session ends.");
+	QCommandLineOption stream_exit_option("exit-app-on-stream-exit", QCoreApplication::translate("CommandLine", "Exit the GUI application when the stream session ends."));
 	parser.addOption(stream_exit_option);
 
 	QCommandLineOption regist_key_option("registkey", "", "registkey");
@@ -177,22 +178,22 @@ int real_main(int argc, char *argv[])
 	QCommandLineOption morning_option("morning", "", "morning");
 	parser.addOption(morning_option);
 
-	QCommandLineOption fullscreen_option("fullscreen", "Start window in fullscreen mode [maintains aspect ratio, adds black bars to fill unsused parts of screen if applicable] (only for use with stream command).");
+	QCommandLineOption fullscreen_option("fullscreen", QCoreApplication::translate("CommandLine", "Start window in fullscreen mode [maintains aspect ratio, adds black bars to fill unsused parts of screen if applicable] (only for use with stream command)."));
 	parser.addOption(fullscreen_option);
 
-	QCommandLineOption dualsense_option("dualsense", "Enable DualSense haptics and adaptive triggers (PS5 and DualSense connected via USB only).");
+	QCommandLineOption dualsense_option("dualsense", QCoreApplication::translate("CommandLine", "Enable DualSense haptics and adaptive triggers (PS5 and DualSense connected via USB only)."));
 	parser.addOption(dualsense_option);
 
-	QCommandLineOption zoom_option("zoom", "Start window in fullscreen zoomed in to fit screen [maintains aspect ratio, cutting off edges of image to fill screen] (only for use with stream command)");
+	QCommandLineOption zoom_option("zoom", QCoreApplication::translate("CommandLine", "Start window in fullscreen zoomed in to fit screen [maintains aspect ratio, cutting off edges of image to fill screen] (only for use with stream command)"));
 	parser.addOption(zoom_option);
 
-	QCommandLineOption stretch_option("stretch", "Start window in fullscreen stretched to fit screen [distorts aspect ratio to fill screen] (only for use with stream command).");
+	QCommandLineOption stretch_option("stretch", QCoreApplication::translate("CommandLine", "Start window in fullscreen stretched to fit screen [distorts aspect ratio to fill screen] (only for use with stream command)."));
 	parser.addOption(stretch_option);
 
-	QCommandLineOption passcode_option("passcode", "Automatically send your PlayStation login passcode (only affects users with a login passcode set on their PlayStation console).", "passcode");
+	QCommandLineOption passcode_option("passcode", QCoreApplication::translate("CommandLine", "Automatically send your PlayStation login passcode (only affects users with a login passcode set on their PlayStation console)."), "passcode");
 	parser.addOption(passcode_option);
 
-	QCommandLineOption opengl_option("opengl", "Switch the renderer to OpenGL from now on, for systems where Vulkan shows a blank window or crashes (switch back under Settings > Video > Renderer Backend).");
+	QCommandLineOption opengl_option("opengl", QCoreApplication::translate("CommandLine", "Switch the renderer to OpenGL from now on, for systems where Vulkan shows a blank window or crashes (switch back under Settings > Video > Renderer Backend)."));
 	parser.addOption(opengl_option);
 
 	QCommandLineOption runtime_control_option("runtime-control", "Enable local CLI control on an absolute Unix socket path.", "path");
