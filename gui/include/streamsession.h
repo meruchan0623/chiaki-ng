@@ -158,6 +158,10 @@ class StreamSession : public QObject
 	Q_PROPERTY(QString host READ GetHost CONSTANT)
 	Q_PROPERTY(bool connected READ GetConnected NOTIFY ConnectedChanged)
 	Q_PROPERTY(double measuredBitrate READ GetMeasuredBitrate NOTIFY MeasuredBitrateChanged)
+	Q_PROPERTY(double receivedVideoMbps READ GetReceivedVideoMbps NOTIFY DiagnosticsChanged)
+	Q_PROPERTY(double receivedVideoFps READ GetReceivedVideoFps NOTIFY DiagnosticsChanged)
+	Q_PROPERTY(double targetVideoMbps READ GetTargetVideoMbps NOTIFY DiagnosticsChanged)
+	Q_PROPERTY(double inputSubmitMs READ GetInputSubmitMs NOTIFY DiagnosticsChanged)
 	Q_PROPERTY(double averagePacketLoss READ GetAveragePacketLoss NOTIFY AveragePacketLossChanged)
 	Q_PROPERTY(bool muted READ GetMuted WRITE SetMuted NOTIFY MutedChanged)
 	Q_PROPERTY(bool cantDisplay READ GetCantDisplay NOTIFY CantDisplayChanged)
@@ -231,6 +235,8 @@ class StreamSession : public QObject
 		bool rumble_haptics_on;
 		float PS_TOUCHPAD_MAX_X, PS_TOUCHPAD_MAX_Y;
 		ChiakiControllerState keyboard_state;
+		ChiakiControllerState runtime_control_state;
+		quint64 runtime_control_generation = 0;
 		ChiakiControllerState touch_state;
 		QMap<int, uint8_t> touch_tracker;
 		int8_t mouse_touch_id;
@@ -297,6 +303,12 @@ class StreamSession : public QObject
 		// A connected controller restarts the retries; older ones stop
 		quint64 haptics_retry_generation = 0;
 		size_t haptics_retry_attempt = 0;
+		uint64_t haptics_frames_received = 0;
+        uint64_t runtime_haptics_start_ms = 0, runtime_haptics_frames = 0;
+        int runtime_haptics_peak_left = 0, runtime_haptics_peak_right = 0;
+		uint64_t haptics_last_report_ms = 0;
+		uint64_t trigger_effects_received = 0;
+		uint64_t trigger_last_report_ms = 0;
 		SDL_AudioCVT haptics_cvt;
 		uint8_t *haptics_resampler_buf;
 		MicBuf mic_buf;
@@ -358,6 +370,7 @@ class StreamSession : public QObject
 
 		void Start();
 		void Stop();
+		void SetRuntimeRightStick(int x, int y, int duration_ms);
 		void GoToBed();
 	Q_INVOKABLE bool RequestIDR();
 		void ToggleMute();

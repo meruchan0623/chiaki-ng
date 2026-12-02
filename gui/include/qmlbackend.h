@@ -12,6 +12,7 @@
 #include <QJSValue>
 #include <QSet>
 #include <QUrl>
+#include <QJsonObject>
 #include <QFutureWatcher>
 #include <QFuture>
 #include <QAtomicInteger>
@@ -282,6 +283,14 @@ private:
     void updateStreamShortcut();
     QString getExecutable();
     void teardownSession();
+    QJsonObject runtimeControl(const QJsonObject &request);
+    QJsonObject runtimeStatus() const;
+    void reconnectRuntimeSession();
+    bool runtime_reconnect_pending = false;
+    quint64 runtime_reconnect_token = 0;
+    quint64 runtime_session_generation = 0;
+    QString runtime_last_error;
+    StreamSessionConnectInfo runtime_next_session;
 
     Settings *settings = {};
     QmlSettings *settings_qml = {};

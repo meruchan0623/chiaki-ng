@@ -1,3 +1,5 @@
+#include "runtimelog.h"
+#include <QJsonArray>
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 #include <streamsession.h>
@@ -515,6 +517,7 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 	}
 
 	chiaki_controller_state_set_idle(&keyboard_state);
+	chiaki_controller_state_set_idle(&runtime_control_state);
 	chiaki_controller_state_set_idle(&touch_state);
 	touch_tracker=QMap<int, uint8_t>();
 	mouse_touch_id=-1;
@@ -771,6 +774,9 @@ StreamSession::~StreamSession()
 	StopSdeckHaptics();
 #endif
 
+	#ifdef Q_OS_MACOS
+	bluetooth_haptics.Stop();
+#endif
 	// Prepare log for shutdown BEFORE joining session threads
 	// This prevents crashes from log callbacks during shutdown
 	log.PrepareShutdown();
@@ -872,6 +878,9 @@ void StreamSession::Start()
 
 void StreamSession::Stop()
 {
+    ++runtime_control_generation;
+    chiaki_controller_state_set_idle(&runtime_control_state);
+    if (connected) SendFeedbackState();
 	mic_active.storeRelaxed(false);
 	chiaki_session_stop(&session);
 }
@@ -1344,6 +1353,7 @@ void StreamSession::UpdateFeedbackState(bool dpad_timer_tick)
 			touch.id = -1;
 	}
 
+	chiaki_controller_state_or(&state, &state, &runtime_control_state);
 	chiaki_controller_state_or(&state, &state, &keyboard_state);
 	chiaki_controller_state_or(&state, &state, &touch_state);
 
@@ -2256,6 +2266,51 @@ void StreamSession::PushHapticsFrame(uint8_t *buf, size_t buf_size)
 		return;
 	}
 
+
+	++haptics_frames_received;
+	const uint64_t now = chiaki_time_now_monotonic_ms();
+    if (RuntimeLog::DetailsEnabled()) {
+        if (!runtime_haptics_start_ms) runtime_haptics_start_ms = now;
+        ++runtime_haptics_frames;
+        for (size_t i = 0; i < buf_size; i += 4) {
+            int16_t left, right;
+            memcpy(&left, buf + i, sizeof(left));
+            memcpy(&right, buf + i + 2, sizeof(right));
+            runtime_haptics_peak_left = std::max(runtime_haptics_peak_left, std::abs(int(left)));
+            runtime_haptics_peak_right = std::max(runtime_haptics_peak_right, std::abs(int(right)));
+        }
+        if (now - runtime_haptics_start_ms >= 1000) {
+            RuntimeLog::Event("haptics_received_stats", {{"interval_ms", qint64(now - runtime_haptics_start_ms)},
+                {"frames", qint64(runtime_haptics_frames)}, {"peak_left", runtime_haptics_peak_left},
+                {"peak_right", runtime_haptics_peak_right}, {"last_frame_bytes", qint64(buf_size)}});
+            runtime_haptics_start_ms = now;
+            runtime_haptics_frames = 0;
+            runtime_haptics_peak_left = runtime_haptics_peak_right = 0;
+        }
+    } else {
+        runtime_haptics_start_ms = runtime_haptics_frames = 0;
+        runtime_haptics_peak_left = runtime_haptics_peak_right = 0;
+    }
+	if(now - haptics_last_report_ms >= 5000)
+	{
+		int left_peak = 0, right_peak = 0;
+		for(size_t i = 0; i < buf_size; i += 4)
+		{
+			int16_t left, right;
+			memcpy(&left, buf + i, sizeof(left));
+			memcpy(&right, buf + i + 2, sizeof(right));
+			left_peak = std::max(left_peak, std::abs(static_cast<int>(left)));
+			right_peak = std::max(right_peak, std::abs(static_cast<int>(right)));
+		}
+		CHIAKI_LOGI(log.GetChiakiLog(), "Haptics received=%llu frame_bytes=%zu peak_left=%d peak_right=%d output=%s",
+			static_cast<unsigned long long>(haptics_frames_received), buf_size, left_peak, right_peak,
+#ifdef Q_OS_MACOS
+			bluetooth_haptics.Active() ? "Bluetooth PCM" :
+#endif
+			haptics_output ? "USB audio" : rumble_haptics_connected ? "rumble fallback" : "unavailable");
+		haptics_last_report_ms = now;
+	}
+
 #if CHIAKI_GUI_ENABLE_STEAMDECK_NATIVE
 	if(sdeck && haptics_handheld > 0 && enable_steamdeck_haptics)
 	{
@@ -2375,6 +2430,12 @@ void StreamSession::PushHapticsFrame(uint8_t *buf, size_t buf_size)
 	if(!haptics_resampler_buf)
 	{
 		CHIAKI_LOGE(log.GetChiakiLog(), "Haptics output is active without a resampler buffer");
+		return;
+	}
+	// The converter buffer was allocated for a 10 ms (120 byte stereo) frame.
+	if(buf_size > static_cast<size_t>(haptics_cvt.len) / 2)
+	{
+		CHIAKI_LOGE(log.GetChiakiLog(), "Haptics frame exceeds converter capacity: %zu", buf_size);
 		return;
 	}
 	SDL_AudioCVT cvt = haptics_cvt;
@@ -2540,6 +2601,7 @@ void StreamSession::Event(ChiakiEvent *event)
 			break;
 		}
 		case CHIAKI_EVENT_HAPTIC_INTENSITY: {
+            if (RuntimeLog::DetailsEnabled()) RuntimeLog::Event("haptic_intensity_received", {{"value", int(event->intensity)}});
 			switch(event->intensity)
 			{
 				case Off: {
@@ -2569,6 +2631,16 @@ void StreamSession::Event(ChiakiEvent *event)
 			break;
 		}
 		case CHIAKI_EVENT_TRIGGER_INTENSITY: {
+            if (RuntimeLog::DetailsEnabled()) RuntimeLog::Event("trigger_intensity_received", {{"value", int(event->intensity)}});
+			if(event->intensity == Off)
+			{
+				// Stop an already active effect; ignoring future effects leaves the motor running.
+				QMetaObject::invokeMethod(this, [this]() {
+					const uint8_t clear_effect[10] = { 0 };
+					for(auto controller : controllers)
+						controller->SetTriggerEffects(0x05, clear_effect, 0x05, clear_effect);
+				});
+			}
 			switch(event->intensity)
 			{
 				case Off: {
@@ -2594,6 +2666,29 @@ void StreamSession::Event(ChiakiEvent *event)
 			break;
 		}
 		case CHIAKI_EVENT_TRIGGER_EFFECTS: {
+			++trigger_effects_received;
+            if (RuntimeLog::DetailsEnabled()) {
+                QJsonArray left, right;
+                for (int i = 0; i < 10; ++i) {
+                    left.append(int(event->trigger_effects.left[i]));
+                    right.append(int(event->trigger_effects.right[i]));
+                }
+                RuntimeLog::Event("trigger_received", {{"received_sequence", qint64(trigger_effects_received)},
+                    {"left_type", int(event->trigger_effects.type_left)}, {"right_type", int(event->trigger_effects.type_right)},
+                    {"left_data", left}, {"right_data", right}, {"intensity", ps5_trigger_intensity},
+                    {"suppressed", ps5_trigger_intensity < 0}});
+            }
+			const uint64_t now = chiaki_time_now_monotonic_ms();
+			if(now - trigger_last_report_ms >= 1000)
+			{
+				CHIAKI_LOGI(log.GetChiakiLog(), "Trigger effects received=%llu left=%02x:%s right=%02x:%s intensity=%d",
+					static_cast<unsigned long long>(trigger_effects_received), event->trigger_effects.type_left,
+					QByteArray(reinterpret_cast<const char *>(event->trigger_effects.left), 10).toHex().constData(),
+					event->trigger_effects.type_right,
+					QByteArray(reinterpret_cast<const char *>(event->trigger_effects.right), 10).toHex().constData(),
+					ps5_trigger_intensity);
+				trigger_last_report_ms = now;
+			}
 			if(ps5_trigger_intensity < 0)
 				return;
 			uint8_t type_left = event->trigger_effects.type_left;
@@ -2602,7 +2697,12 @@ void StreamSession::Event(ChiakiEvent *event)
 			uint8_t data_right[10];
 			memcpy(data_right, event->trigger_effects.right, 10);
 			uint8_t type_right = event->trigger_effects.type_right;
-			QMetaObject::invokeMethod(this, [this, type_left, data_left, type_right, data_right]() {
+            const auto received_sequence = trigger_effects_received;
+            const auto received_us = chiaki_time_now_monotonic_us();
+			QMetaObject::invokeMethod(this, [this, type_left, data_left, type_right, data_right, received_sequence, received_us]() {
+                if (RuntimeLog::DetailsEnabled()) RuntimeLog::Event("trigger_dispatch", {
+                    {"received_sequence", qint64(received_sequence)}, {"controllers", controllers.size()},
+                    {"queue_wait_us", qint64(chiaki_time_now_monotonic_us() - received_us)}});
 				for(auto controller : controllers)
 					controller->SetTriggerEffects(type_left, data_left, type_right, data_right);
 			});
@@ -2962,4 +3062,17 @@ static void FfmpegFrameCb(ChiakiFfmpegDecoder *decoder, void *user)
 {
 	auto session = reinterpret_cast<StreamSession *>(user);
 	StreamSessionPrivate::TriggerFfmpegFrameAvailable(session);
+}
+
+void StreamSession::SetRuntimeRightStick(int x, int y, int duration_ms)
+{
+    const auto generation = ++runtime_control_generation;
+    runtime_control_state.right_x = qBound(-32767, x, 32767);
+    runtime_control_state.right_y = qBound(-32767, y, 32767);
+    SendFeedbackState();
+    QTimer::singleShot(qBound(1, duration_ms, 2000), this, [this, generation]() {
+        if (generation != runtime_control_generation) return;
+        chiaki_controller_state_set_idle(&runtime_control_state);
+        SendFeedbackState();
+    });
 }

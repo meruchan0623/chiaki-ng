@@ -10,6 +10,7 @@
 #include <QWindow>
 #include <QQuickWindow>
 #include <QLoggingCategory>
+#include <QJsonObject>
 #include <deque>
 #include <atomic>
 
@@ -142,6 +143,9 @@ public:
     void setFrameDrivenPresentationEnabled(bool enabled);
     bool overlapsContentSampling() const { return overlap_content_sampling.loadAcquire() != 0; }
     void setOverlapContentSampling(bool enabled) { overlap_content_sampling.storeRelease(enabled); }
+    bool gpuPassTimingEnabled() const { return gpu_pass_timing.loadAcquire() != 0; }
+    void setGpuPassTimingEnabled(bool enabled) { gpu_pass_timing.storeRelease(enabled); }
+    QJsonObject gpuPassTiming() const;
     bool spatialStaticOffsetsEnabled() const { return spatial_static_offsets.loadAcquire() != 0; }
     void setSpatialStaticOffsetsEnabled(bool enabled) { spatial_static_offsets.storeRelease(enabled); }
     struct DirectPresentationStats {
@@ -339,7 +343,11 @@ private:
     qint64 direct_pending_ready_us = 0;
     StreamFrameMetrics direct_frame_metrics;
     DirectPresentationStats direct_presentation_stats;
+    QAtomicInteger<int> gpu_pass_timing = 0;
     QAtomicInteger<int> spatial_static_offsets = 0;
+    mutable QMutex gpu_pass_timing_mutex;
+    QJsonObject gpu_pass_timing_snapshot;
+    qint64 last_gpu_pass_timing_us = 0;
 #ifdef Q_OS_MACOS
     QAtomicInteger<int> frame_driven_presentation = 1;
     QAtomicInteger<int> overlap_content_sampling = 1;

@@ -195,7 +195,11 @@ int real_main(int argc, char *argv[])
 	QCommandLineOption opengl_option("opengl", "Switch the renderer to OpenGL from now on, for systems where Vulkan shows a blank window or crashes (switch back under Settings > Video > Renderer Backend).");
 	parser.addOption(opengl_option);
 
+	QCommandLineOption runtime_control_option("runtime-control", "Enable local CLI control on an absolute Unix socket path.", "path");
+	parser.addOption(runtime_control_option);
 	parser.process(app);
+	if(parser.isSet(runtime_control_option))
+		qputenv("CHIAKI_RUNTIME_CONTROL", parser.value(runtime_control_option).toUtf8());
 	QStringList args = parser.positionalArguments();
 
 	Settings settings(parser.isSet(profile_option) ? parser.value(profile_option) : QString());

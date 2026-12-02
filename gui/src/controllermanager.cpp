@@ -1,3 +1,5 @@
+#include "runtimelog.h"
+#include <QJsonArray>
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 #include <controllermanager.h>
@@ -5,6 +7,7 @@
 #include <QCoreApplication>
 #include <QByteArray>
 #include <QTimer>
+#include <QDebug>
 
 #ifdef CHIAKI_GUI_ENABLE_SDL_GAMECONTROLLER
 #include <SDL.h>
@@ -904,7 +907,16 @@ void Controller::SetTriggerEffects(uint8_t type_left, const uint8_t *data_left, 
 	SDL_memcpy(state.rgucLeftTriggerEffect + 1, data_left, 10);
 	state.rgucRightTriggerEffect[0] = type_right;
 	SDL_memcpy(state.rgucRightTriggerEffect + 1, data_right, 10);
-	SDL_GameControllerSendEffect(controller, &state, sizeof(state));
+    const int result = SDL_GameControllerSendEffect(controller, &state, sizeof(state));
+    if (RuntimeLog::DetailsEnabled()) {
+        QJsonArray left, right;
+        for (int i = 0; i < 10; ++i) { left.append(int(data_left[i])); right.append(int(data_right[i])); }
+        RuntimeLog::Event("trigger_submission", {{"left_type", int(type_left)}, {"right_type", int(type_right)},
+            {"left_data", left}, {"right_data", right}, {"intensity", int(manager->GetDualSenseIntensity())},
+            {"sdl_result", result}, {"native_haptics", native_haptics}});
+    }
+    if(result < 0)
+        qWarning("DualSense trigger effect submission failed: %s", SDL_GetError());
 #endif
 }
 

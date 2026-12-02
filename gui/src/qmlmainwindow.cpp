@@ -5,6 +5,7 @@
 #include "chiaki/log.h"
 #include "chiaki/time.h"
 #include "streamsession.h"
+#include "runtimelog.h"
 
 #include <qpa/qplatformnativeinterface.h>
 
@@ -27,6 +28,7 @@ extern "C" {
 }
 
 #include <QByteArray>
+#include <QJsonArray>
 #include <QPointer>
 #include <QColor>
 #include <QDebug>
@@ -3549,12 +3551,78 @@ QmlMainWindow::DirectPresentationStats QmlMainWindow::directPresentationStats() 
     return direct_presentation_stats;
 }
 
+QJsonObject QmlMainWindow::gpuPassTiming() const
+{
+    QMutexLocker locker(&gpu_pass_timing_mutex);
+    return gpu_pass_timing_snapshot;
+}
+
+int QmlMainWindow::pendingVideoFrames() const
+{
+    if (!bypass_frame_queue)
+        return -1;
+    QMutexLocker locker(&direct_frame_mutex);
+    const auto stats = direct_frame_metrics.snapshot(static_cast<qint64>(chiaki_time_now_monotonic_us()));
+    if (!stats.recent_frames)
+        return -1;
+    return direct_pending_frame && direct_pending_ready_us > 0 ? 1 : 0;
+}
+
+double QmlMainWindow::localFrameWaitMs() const
+{
+    if (!bypass_frame_queue)
+        return -1.0;
+    QMutexLocker locker(&direct_frame_mutex);
+    return direct_frame_metrics.snapshot(static_cast<qint64>(chiaki_time_now_monotonic_us())).mean_wait_ms;
+}
+
+double QmlMainWindow::frameArrivalRate() const
+{
+    if (!bypass_frame_queue)
+        return -1.0;
+    QMutexLocker locker(&direct_frame_mutex);
+    return direct_frame_metrics.snapshot(static_cast<qint64>(chiaki_time_now_monotonic_us())).arrival_fps;
+}
+
 void QmlMainWindow::recordVideoPresentation(qint64 now_us, const VideoContentMetrics::Presentation &content)
 {
     if (!stream_session_active.loadAcquire() || !loading_transition_complete.loadAcquire())
         return;
-    QMutexLocker locker(&presentation_metrics_mutex);
-    presentation_metrics.record(content, now_us, false);
+    const bool details = RuntimeLog::DetailsEnabled();
+    VideoContentMetrics::LumaProbe probe;
+    VideoContentCadence::Snapshot estimate;
+    bool log_estimate = false;
+    {
+        QMutexLocker locker(&presentation_metrics_mutex);
+        probe = presentation_metrics.record(content, now_us, details);
+        if (details && now_us - content_estimate_logged_us >= 1000000) {
+            estimate = presentation_metrics.estimate(now_us);
+            content_estimate_logged_us = now_us;
+            log_estimate = true;
+        }
+    }
+    // Lease expiration is checked again after scanning. JSON construction and
+    // runtime logging never hold the presentation metrics or swapchain lock.
+    if (probe.available && RuntimeLog::DetailsEnabled())
+        RuntimeLog::Event(QStringLiteral("content_frame_probe"), {
+            {"exact_equal", probe.exact_equal ? 1 : 0},
+            {"dt_us", static_cast<double>(probe.dt_us)},
+            {"block_size", 16},
+            {"width", probe.width}, {"height", probe.height},
+            {"y_mad8", probe.y_mad8},
+            {"ratio_gt1", probe.ratio_gt[0]}, {"ratio_gt2", probe.ratio_gt[1]},
+            {"ratio_gt4", probe.ratio_gt[2]}, {"ratio_gt8", probe.ratio_gt[3]},
+            {"block_q50", probe.block_quantiles[0]}, {"block_q90", probe.block_quantiles[1]},
+            {"block_q99", probe.block_quantiles[2]}, {"block_max", probe.block_quantiles[3]},
+            {"block_mean", probe.block_mean}, {"block_gt1_fraction", probe.block_gt1_fraction}
+        }, QStringLiteral("video"));
+    if (log_estimate && RuntimeLog::DetailsEnabled())
+        RuntimeLog::Event(QStringLiteral("content_fps_estimate"), {
+            {"estimated_fps", estimate.fps}, {"changed", estimate.changed},
+            {"duplicate", estimate.duplicate}, {"unknown", estimate.unknown},
+            {"calibrated", estimate.calibrated}, {"noise_mean", estimate.boundary.mean},
+            {"noise_q99", estimate.boundary.q99}, {"noise_max", estimate.boundary.maximum}
+        }, QStringLiteral("video"));
 }
 
 double QmlMainWindow::presentedFrameRate() const
@@ -7747,6 +7815,23 @@ void QmlMainWindow::render()
         content.frame = VideoContentMetrics::retain(pl_get_mapped_avframe(frame_mix.frames[0]));
 
     const qint64 render_call_begin_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
+    QJsonArray gpu_passes;
+    const bool collect_gpu_passes = direct_ready_us > 0 && gpuPassTimingEnabled()
+        && render_backend == RenderBackend::Vulkan
+        && render_call_begin_us - last_gpu_pass_timing_us >= 1000000;
+    if (collect_gpu_passes) {
+        params.info_priv = &gpu_passes;
+        params.info_callback = [](void *priv, const struct pl_render_info *info) {
+            auto &passes = *static_cast<QJsonArray *>(priv);
+            const auto *pass = info->pass;
+            passes.append(QJsonObject{
+                {"index", info->index}, {"stage", int(info->stage)},
+                {"name", QString::fromUtf8(pass->shader->description)},
+                {"signature", QString::number(pass->signature, 16)},
+                {"samples", pass->num_samples}, {"mean_ns", qint64(pass->average)},
+                {"last_ns", qint64(pass->last)}, {"peak_ns", qint64(pass->peak)}});
+        };
+    }
     if (render_entry_us_local > 0 && render_call_begin_us >= render_entry_us_local)
         logLatencyStats("render_prep", render_call_begin_us - render_entry_us_local);
     if (render_call_begin_us >= render_setup_begin_us)
@@ -7763,6 +7848,18 @@ void QmlMainWindow::render()
     }
     {
         const qint64 render_after_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
+        if (collect_gpu_passes) {
+            last_gpu_pass_timing_us = render_after_us;
+            QMutexLocker locker(&gpu_pass_timing_mutex);
+            gpu_pass_timing_snapshot = QJsonObject{
+                {"monotonic_us", render_after_us}, {"passes", gpu_passes},
+                {"static_offsets", use_static_offsets},
+                {"scaler", !fsrcnnx_hook ? "none" : fsrcnnx_hook == fsr_hook ? "FSR" :
+                    fsrcnnx_hook == fsrcnnx_hook_16 ? "FSRCNNX16" : "FSRCNNX8"},
+                {"output_width", double(fabsf(target_frame.crop.x1 - target_frame.crop.x0))},
+                {"output_height", double(fabsf(target_frame.crop.y1 - target_frame.crop.y0))},
+                {"shadow_boost", shadow_boost}};
+        }
         if (render_after_us >= render_call_begin_us) {
             logLatencyStats("render_image", render_after_us - render_call_begin_us);
             if (render_entry_us_local > 0 && render_after_us >= render_entry_us_local)

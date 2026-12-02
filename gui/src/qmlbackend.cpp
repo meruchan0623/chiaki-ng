@@ -1,4 +1,8 @@
 #include "qmlbackend.h"
+#include "runtimecontrolserver.h"
+#include "runtimelog.h"
+#include <QJsonArray>
+#include <cmath>
 #include "qmlsettings.h"
 #include "qmlmainwindow.h"
 #include "streamsession.h"
@@ -9,6 +13,7 @@
 #include "chiaki/remote/holepunch.h"
 #ifdef Q_OS_MACOS
 #include "macWakeSleep.h"
+#include "videoframemapping.h"
 #elif defined(Q_OS_WINDOWS)
 #include "windowsWakeSleep.h"
 #endif
@@ -289,6 +294,17 @@ QmlBackend::QmlBackend(Settings *settings, QmlMainWindow *window)
     , window(window)
 {
     qt_msg_handler = qInstallMessageHandler(msg_handler);
+    const QString control_path = qEnvironmentVariable("CHIAKI_RUNTIME_CONTROL");
+    if (!control_path.isEmpty()) {
+        auto *control = new RuntimeControlServer(this, [this](const QJsonObject &request) {
+            return runtimeControl(request);
+        });
+        if (!control->start(control_path))
+            qCWarning(chiakiGui) << "Runtime control unavailable at" << control_path << control->errorString();
+        else
+            RuntimeLog::SetEnabled(true);
+    }
+
 
     const char *uri = "org.streetpea.chiaking";
     qmlRegisterSingletonInstance(uri, 1, 0, "Chiaki", this);
@@ -539,6 +555,8 @@ bool QmlBackend::prepareFrameForPresentation(ChiakiFfmpegFrame &frame, bool use_
 
 QmlBackend::~QmlBackend()
 {
+    runtime_reconnect_pending = false;
+    ++runtime_reconnect_token;
     teardownSession();
 #ifdef CHIAKI_HAVE_WEBENGINE
     if(request_interceptor)
@@ -563,6 +581,18 @@ void QmlBackend::teardownSession()
     // 1) Stop any new signal deliveries from the session, most importantly the
     //    frame-thread FfmpegFrameAvailable handler.
     session->disconnect();
+    if (runtime_reconnect_pending && session->property("runtimeReconnect").toBool()) {
+        const auto token = runtime_reconnect_token;
+        const auto next = runtime_next_session;
+        connect(session, &QObject::destroyed, this, [this, next, token]() {
+            QTimer::singleShot(1500, this, [this, next, token]() {
+                if (!runtime_reconnect_pending || token != runtime_reconnect_token || session)
+                    return;
+                runtime_reconnect_pending = false;
+                createSession(next);
+            });
+        });
+    }
 
     // 2) Drain the frame thread's already-queued lambdas. QMetaObject::invoke
     //    queues this barrier *after* any in-flight FfmpegFrameAvailable call, so
@@ -860,7 +890,7 @@ QVariantList QmlBackend::hosts() const
         m["ps5"] = host.ps5;
         m["mac"] = host_mac.ToString();
         m["state"] = chiaki_discovery_host_state_string(host.state);
-        m["app"] = host.running_app_name;
+                m["app"] = host.running_app_name;
         m["titleId"] = host.running_app_titleid;
         m["registered"] = registered;
         m["display"] = hidden ? false : true;
@@ -978,6 +1008,7 @@ void QmlBackend::startSession(bool emit_session_changed)
         }
         teardownSession();
         emit sessionChanged(nullptr);
+        runtime_last_error = QString::fromUtf8(e.what());
         emit error(tr("Stream failed"), tr("Failed to start Stream Session: %1").arg(e.what()));
         return;
     }
@@ -1003,6 +1034,9 @@ void QmlBackend::createSession(const StreamSessionConnectInfo &connect_info)
     }
 
     session_info = connect_info;
+    ++runtime_session_generation;
+    runtime_last_error.clear();
+    RuntimeLog::Append(CHIAKI_LOG_INFO, QStringLiteral("Runtime session generation=%1 requested_bitrate_kbps=%2").arg(runtime_session_generation).arg(connect_info.video_profile.bitrate));
     window->setStreamMaxFPS(connect_info.video_profile.max_fps);
     disable_zero_copy = !settings->GetUseZeroCopy();
     {
@@ -1151,6 +1185,7 @@ void QmlBackend::createSession(const StreamSessionConnectInfo &connect_info)
     try {
         session = new StreamSession(session_info, this);
     } catch (const Exception &e) {
+        runtime_last_error = QString::fromUtf8(e.what());
         emit error(tr("Stream failed"), tr("Failed to initialize Stream Session: %1").arg(e.what()));
         return;
     }
@@ -1203,6 +1238,7 @@ void QmlBackend::createSession(const StreamSessionConnectInfo &connect_info)
             QString m = tr("Chiaki Session has quit") + ":\n" + chiaki_quit_reason_string(reason);
             if (!reason_str.isEmpty())
                 m += "\n" + tr("Reason") + ": \"" + reason_str + "\"";
+            runtime_last_error = m;
             emit sessionError(tr("Session has quit"), m);
         }
 
@@ -1290,6 +1326,8 @@ void QmlBackend::createSession(const StreamSessionConnectInfo &connect_info)
 
 bool QmlBackend::closeRequested()
 {
+    runtime_reconnect_pending = false;
+    ++runtime_reconnect_token;
     if (!session)
         return true;
 
@@ -1567,6 +1605,8 @@ void QmlBackend::setWebEngineHints(QQuickWebEngineProfile *profile)
 
 void QmlBackend::connectToHost(int index, QString nickname)
 {
+    runtime_reconnect_pending = false;
+    ++runtime_reconnect_token;
     window->setWindowAdjustable(false);
     auto server = displayServerAt(index);
     if (!server.valid)
@@ -1690,6 +1730,8 @@ void QmlBackend::connectToHost(int index, QString nickname)
 
 void QmlBackend::stopSession(bool sleep)
 {
+    runtime_reconnect_pending = false;
+    ++runtime_reconnect_token;
     if (!session)
         return;
 
@@ -1735,14 +1777,14 @@ bool QmlBackend::handlePsnLoginRedirect(const QUrl &url)
 {
     if (!url.toString().startsWith(QString::fromStdString(PSNAuth::REDIRECT_PAGE)))
     {
-        emit psnLoginAccountIdError(QString("Redirect URL invalid does not start with:\n") + QString::fromStdString(PSNAuth::REDIRECT_PAGE));
+        emit psnLoginAccountIdError(tr("Redirect URL invalid does not start with:\n") + QString::fromStdString(PSNAuth::REDIRECT_PAGE));
         return false;
     }
 
     const QString code = QUrlQuery(url).queryItemValue("code");
     if (code.isEmpty()) {
         qCWarning(chiakiGui) << "Invalid code from redirect url";
-        emit psnLoginAccountIdError("Redirect URL invalid");
+        emit psnLoginAccountIdError(tr("Redirect URL invalid"));
         return false;
     }
     PSNAccountID *psnId = new PSNAccountID(settings, this);
@@ -1750,7 +1792,7 @@ bool QmlBackend::handlePsnLoginRedirect(const QUrl &url)
         emit psnLoginAccountIdDone(accountId);
     });
     connect(psnId, &PSNAccountID::AccountIDResponse, this, &QmlBackend::updatePsnHosts);
-    connect(psnId, &PSNAccountID::AccountIDError, [this](const QString &error) {
+    connect(psnId, &PSNAccountID::AccountIDError, [this](const QString &, const QString &error) {
         qCWarning(chiakiGui) << "Could not retrieve psn token or account Id!" << error;
         emit psnLoginAccountIdError(error);
     });
@@ -2228,7 +2270,7 @@ void QmlBackend::controllerMappingUpdate(Controller *controller)
     {
         controller_mapping_controller_type = controller_mapping_controller->GetType();
         if(controller_mapping_controller_type.isEmpty())
-            controller_mapping_controller_type = QString("Unidentified Controller");
+            controller_mapping_controller_type = QStringLiteral("Unidentified Controller");
     }
     for(int i=0; i<mapping_results.length(); i++)
     {
@@ -2496,7 +2538,7 @@ void QmlBackend::createSteamShortcut(QString shortcutName, QString launchOptions
     if(!steamExists)
     {
         if (cb.isCallable())
-            cb.call({QString("[E] Steam does not exist, cannot create Steam Shortcut"), false, true});
+            cb.call({tr("[E] Steam does not exist, cannot create Steam Shortcut"), false, true});
         delete steam_tools;
         return;
     }
@@ -2517,7 +2559,7 @@ void QmlBackend::createSteamShortcut(QString shortcutName, QString launchOptions
             // Replace the entire map with the new one
             
             if (cb.isCallable())
-                cb.call({QString("[I] Updating Steam entry"), true, false});
+                cb.call({tr("[I] Updating Steam entry"), true, false});
             map = newShortcut;
             found = true;
             break;  // Stop iterating once a match is found
@@ -2527,7 +2569,7 @@ void QmlBackend::createSteamShortcut(QString shortcutName, QString launchOptions
    //If we didn't find it to update, let's add it to the end
     if (!found) {
         if (cb.isCallable())
-            cb.call({QString("[I] Adding Steam entry ") + QString(newShortcut.getAppName().toStdString().c_str()), false, true});
+            cb.call({tr("[I] Adding Steam entry ") + QString(newShortcut.getAppName().toStdString().c_str()), false, true});
         shortcuts.append(newShortcut);
     }
     steam_tools->updateShortcuts(std::move(shortcuts));
@@ -2535,12 +2577,12 @@ void QmlBackend::createSteamShortcut(QString shortcutName, QString launchOptions
     if (!found)
     {
         if (cb.isCallable())
-            cb.call({QString("[I] Added Steam entry: ") + QString(newShortcut.getAppName().toStdString().c_str()), true, true});
+            cb.call({tr("[I] Added Steam entry: ") + QString(newShortcut.getAppName().toStdString().c_str()), true, true});
     }
     else
     {
         if (cb.isCallable())
-            cb.call({QString("[I] Updated Steam entry: ") + QString(newShortcut.getAppName().toStdString().c_str()), true, true});
+            cb.call({tr("[I] Updated Steam entry: ") + QString(newShortcut.getAppName().toStdString().c_str()), true, true});
     }
     delete steam_tools;
 }
@@ -2573,25 +2615,25 @@ void QmlBackend::initPsnAuth(const QUrl &url, const QJSValue &callback)
     if (!url.toString().startsWith(QString::fromStdString(PSNAuth::REDIRECT_PAGE)))
     {
         if (cb.isCallable())
-            cb.call({QString("[E] Invalid URL: Please make sure you have copy and pasted the URL correctly."), false, true});
+            cb.call({tr("[E] Invalid URL: Please make sure you have copy and pasted the URL correctly."), false, true});
         return;
     }
     const QString code = QUrlQuery(url).queryItemValue("code");
     if (code.isEmpty())
     {
         if (cb.isCallable())
-            cb.call({QString("[E] Invalid code from redirect url."), false, true});
+            cb.call({tr("[E] Invalid code from redirect url."), false, true});
         return;
     }
     PSNAccountID *psnId = new PSNAccountID(settings, this);
     connect(psnId, &PSNAccountID::AccountIDResponse, this, &QmlBackend::updatePsnHosts);
-    connect(psnId, &PSNAccountID::AccountIDError, this, [cb](const QString &error) {
+    connect(psnId, &PSNAccountID::AccountIDError, this, [cb](const QString &, const QString &error) {
         if (cb.isCallable())
             cb.call({error, false, true});
     });
     connect(psnId, &PSNAccountID::AccountIDResponse, this, [cb]() {
         if (cb.isCallable())
-            cb.call({QString("[I] PSN Remote Connection Tokens Generated."), true, true});
+            cb.call({tr("[I] PSN Remote Connection Tokens Generated."), true, true});
     });
     connect(psnId, &PSNAccountID::Finished, psnId, &QObject::deleteLater);
     psnId->GetPsnAccountId(code);
@@ -2705,4 +2747,218 @@ void PsnConnectionWorker::ConnectPsnConnection(StreamSession *session, const QSt
 {
     ChiakiErrorCode result = session->ConnectPsnConnection(duid, ps5);
     emit resultReady(result);
+}
+
+// Commands are dispatched on the GUI thread by the opt-in local control socket.
+QJsonObject QmlBackend::runtimeStatus() const
+{
+    QJsonObject out{{"ok", true}, {"pid", QCoreApplication::applicationPid()},
+        {"session_generation", qint64(runtime_session_generation)},
+        {"reconnecting", runtime_reconnect_pending}, {"last_error", runtime_last_error},
+        {"connected", session && session->IsConnected()},
+        {"window_exposed", window->isExposed()}, {"window_visible", window->isVisible()},
+        {"diagnostics_enabled", RuntimeLog::DetailsEnabled()},
+        {"configured_bitrate_kbps", int(settings->GetBitrateLocalPS5())},
+        {"video_preset", int(window->videoPreset())}, {"audio_volume", settings->GetAudioVolume()},
+        {"frame_driven_presentation", window->frameDrivenPresentationEnabled()},
+        {"overlap_content_sampling", window->overlapsContentSampling()},
+        {"gpu_pass_timing", window->gpuPassTimingEnabled()},
+        {"spatial_static_offsets", window->spatialStaticOffsetsEnabled()},
+        {"vulkan_deferred_swap", settings->GetVulkanDeferredSwap()}};
+    QJsonArray available_hosts;
+    const auto list = hosts();
+    for (int i = 0; i < list.size(); ++i) {
+        auto server = displayServerAt(i);
+        available_hosts.append(QJsonObject{{"index", i}, {"registered", server.registered},
+            {"ps5", server.IsPS5()}});
+    }
+    out["hosts"] = available_hosts;
+    out["capabilities"] = QJsonObject{{"bitrate_kbps", "local PS5; reconnect; 5000..100000"},
+        {"video_preset", "live; 0 Fast, 1 Default, 2 HQ, 3 Spatial, 4 Advanced Spatial, 5 Custom"},
+        {"audio_volume", "live; 0..128"}, {"controller", "right stick only; lease <= 2000ms"},
+        {"vulkan_deferred_swap", "live; boolean; Vulkan only"},
+        {"frame_driven_presentation", "live until exit; boolean; direct immediate Vulkan without deferred swap"},
+        {"overlap_content_sampling", "live until exit; boolean; prepare the content signature while the graphics fence is pending"},
+        {"gpu_pass_timing", "live until exit; boolean; Vulkan renderer GPU timestamp snapshots for new direct frames"},
+        {"spatial_static_offsets", "live; boolean; saved in active profile; Vulkan Spatial FSRCNNX8 intermediate convolution taps"},
+        {"logs", "cursor-based bounded sanitized log ring; topic filters; survives reconnect"},
+        {"diagnostics", "haptics and video details; 0..120 second lease"},
+        {"pipeline_dropped_frames", "combined upstream loss, decoder and renderer discards; not exclusively local"},
+        {"frame_arrival_fps", "inter-arrival rate; bursts can exceed requested FPS"},
+        {"content_fps", "adaptive luma-content change estimate per full wall-clock second; noise suppressed; null only during startup or unsupported output"}};
+    if (session) {
+        out["active_request"] = QJsonObject{{"bitrate_kbps", int(session_info.video_profile.bitrate)},
+            {"width", int(session_info.video_profile.width)}, {"height", int(session_info.video_profile.height)},
+            {"fps", int(session_info.video_profile.max_fps)}, {"codec", int(session_info.video_profile.codec)}};
+        out["log_file"] = session_info.log_file;
+        if (session->IsConnected()) {
+            if (window->gpuPassTimingEnabled())
+                out["gpu_pass_profile"] = window->gpuPassTiming();
+            auto metric = [](double value) -> QJsonValue {
+                return std::isfinite(value) && value >= 0 ? QJsonValue(value) : QJsonValue(QJsonValue::Null);
+            };
+            out["metrics"] = QJsonObject{{"received_video_mbps", metric(session->GetReceivedVideoMbps())},
+                {"received_video_fps", metric(session->GetReceivedVideoFps())},
+                {"target_video_mbps", metric(session->GetTargetVideoMbps())},
+                {"input_submit_ms", metric(session->GetInputSubmitMs())},
+                {"frames_lost", session->GetFramesLost()},
+                {"pipeline_dropped_frames", qint64(window->droppedFramesTotal())},
+                {"content_fps", metric(window->presentedFrameRate())},
+                {"local_frame_wait_ms", metric(window->localFrameWaitMs())},
+                {"frame_arrival_fps", metric(window->frameArrivalRate())},
+                {"pending_video_frames", window->pendingVideoFrames()}};
+            if (window->directFrameMappingActive()) {
+                const auto stats = window->directPresentationStats();
+                out["direct_presentation"] = QJsonObject{
+                    {"overwritten_frames", qint64(stats.overwritten_frames)},
+                    {"presented_frames", qint64(stats.presented_frames)},
+                    {"frame_driven_frames", qint64(stats.frame_driven_frames)},
+                    {"pacing_us", qint64(stats.pacing_us)},
+                    {"submit_us", qint64(stats.submit_us)},
+                    {"swap_us", qint64(stats.swap_us)},
+                    {"swap_lock_us", qint64(stats.swap_lock_us)},
+                    {"acquire_us", qint64(stats.acquire_us)},
+                    {"signature_overlap_us", qint64(stats.signature_overlap_us)},
+                    {"ready_to_submit_us", qint64(stats.ready_to_submit_us)},
+                    {"ready_to_swap_return_us", qint64(stats.ready_to_swap_return_us)},
+                    {"ready_to_done_us", qint64(stats.ready_to_done_us)},
+                    {"overlapped_frames", qint64(stats.overlapped_frames)}};
+            }
+        }
+    }
+    return out;
+}
+
+void QmlBackend::reconnectRuntimeSession()
+{
+    runtime_reconnect_pending = true;
+    const auto token = ++runtime_reconnect_token;
+    runtime_next_session = session_info;
+    runtime_next_session.video_profile.bitrate = settings->GetVideoProfileLocalPS5().bitrate;
+    runtime_next_session.audio_volume = settings->GetAudioVolume();
+    runtime_next_session.log_file = CreateLogFilename();
+    auto *old = session;
+    old->setProperty("runtimeReconnect", true);
+    // teardownSession installs the destruction callback after disconnecting old
+    // signal handlers. Destruction completes the old thread/audio cleanup.
+    QTimer::singleShot(15000, this, [this, token]() {
+        if (runtime_reconnect_pending && token == runtime_reconnect_token) {
+            runtime_reconnect_pending = false;
+            ++runtime_reconnect_token;
+            runtime_last_error = QStringLiteral("Timed out stopping old session; reconnect cancelled");
+        }
+    });
+    old->Stop();
+}
+
+QJsonObject QmlBackend::runtimeControl(const QJsonObject &request)
+{
+    auto fail = [](const QString &message) { return QJsonObject{{"ok", false}, {"error", message}}; };
+    auto integer = [](const QJsonValue &value, int lo, int hi) {
+        return value.isDouble() && std::isfinite(value.toDouble()) &&
+            value.toDouble() >= lo && value.toDouble() <= hi && std::floor(value.toDouble()) == value.toDouble();
+    };
+    const QString command = request.value("command").toString();
+    if (command == "status")
+        return runtimeStatus();
+    if (command == "logs")
+        return RuntimeLog::Read(request);
+    if (command == "mark") {
+        if (!request.value("label").isString()) return fail("Expected marker label");
+        return RuntimeLog::Mark(request.value("label").toString());
+    }
+    if (command == "diagnostics") {
+        if (!integer(request.value("seconds"), 0, 120)) return fail("seconds must be an integer in 0..120");
+        const int seconds = request.value("seconds").toInt();
+        RuntimeLog::SetDetailSeconds(seconds);
+        return QJsonObject{{"ok", true}, {"diagnostics_enabled", RuntimeLog::DetailsEnabled()}, {"seconds", seconds}};
+    }
+    if (command == "stop") {
+        stopSession(false);
+        return QJsonObject{{"ok", true}, {"effect", "stopping"}};
+    }
+    if (runtime_reconnect_pending)
+        return fail("A reconnect is already pending");
+    if (command == "connect") {
+        const auto index = request.value("index");
+        if (!integer(index, 0, hosts().size() - 1) || session)
+            return fail("Expected an available host index and no active session");
+        auto server = displayServerAt(index.toInt());
+        if (!server.valid || !server.registered || !server.duid.isEmpty())
+            return fail("Only registered local hosts are supported");
+        connectToHost(index.toInt(), server.discovery_host.host_name);
+        return QJsonObject{{"ok", true}, {"effect", "connecting"}};
+    }
+    if (command == "controller") {
+        if (!session || !session->IsConnected())
+            return fail("No connected session");
+        const auto params = request.value("params").toObject();
+        for (auto it = params.begin(); it != params.end(); ++it)
+            if (it.key() != "right_x" && it.key() != "right_y" && it.key() != "duration_ms")
+                return fail("Unknown controller parameter: " + it.key());
+        if (!integer(params.value("right_x"), -32767, 32767) ||
+            !integer(params.value("right_y"), -32767, 32767) ||
+            !integer(params.value("duration_ms"), 1, 2000))
+            return fail("Expected right_x/right_y integers and duration_ms in 1..2000");
+        session->SetRuntimeRightStick(params.value("right_x").toInt(), params.value("right_y").toInt(),
+            params.value("duration_ms").toInt());
+        return QJsonObject{{"ok", true}, {"effect", "leased_input"}};
+    }
+    if (command == "reconnect") {
+        if (!session || !session->IsConnected() || !session_info.duid.isEmpty() || !chiaki_target_is_ps5(session_info.target))
+            return fail("Reconnect requires an active local PS5 session");
+        reconnectRuntimeSession();
+        return QJsonObject{{"ok", true}, {"effect", "reconnecting"}};
+    }
+    if (command != "apply" || !request.value("params").isObject())
+        return fail("Expected status, apply, reconnect, connect, controller, stop, logs, mark or diagnostics");
+    const auto params = request.value("params").toObject();
+    if (params.isEmpty())
+        return fail("No parameters supplied");
+    // Validate the entire patch before changing any value.
+    for (auto it = params.begin(); it != params.end(); ++it) {
+        if (it.key() == "bitrate_kbps") {
+            if (!integer(it.value(), 5000, 100000)) return fail("bitrate_kbps must be an integer in 5000..100000");
+            if (session && (!session->IsConnected() || !session_info.duid.isEmpty() || !chiaki_target_is_ps5(session_info.target)))
+                return fail("Bitrate changes support connected local PS5 sessions only");
+        } else if (it.key() == "video_preset") {
+            if (!integer(it.value(), 0, 5)) return fail("video_preset must be an integer in 0..5");
+        } else if (it.key() == "audio_volume") {
+            if (!integer(it.value(), 0, 128)) return fail("audio_volume must be an integer in 0..128");
+        } else if (it.key() == "vulkan_deferred_swap") {
+            if (!it.value().isBool()) return fail("vulkan_deferred_swap must be a boolean");
+        } else if (it.key() == "frame_driven_presentation") {
+            if (!it.value().isBool()) return fail("frame_driven_presentation must be a boolean");
+        } else if (it.key() == "overlap_content_sampling") {
+            if (!it.value().isBool()) return fail("overlap_content_sampling must be a boolean");
+        } else if (it.key() == "gpu_pass_timing" || it.key() == "spatial_static_offsets") {
+            if (!it.value().isBool()) return fail(it.key() + QStringLiteral(" must be a boolean"));
+        } else return fail("Unknown parameter: " + it.key());
+    }
+    const bool reconnect = params.contains("bitrate_kbps") && session &&
+        params.value("bitrate_kbps").toInt() != int(session_info.video_profile.bitrate);
+    if (params.contains("bitrate_kbps")) settings_qml->setBitrateLocalPS5(params.value("bitrate_kbps").toInt());
+    if (params.contains("video_preset")) {
+        const auto preset = params.value("video_preset").toInt();
+        window->setVideoPreset(static_cast<QmlMainWindow::VideoPreset>(preset));
+        settings_qml->setVideoPreset(preset);
+    }
+    if (params.contains("audio_volume")) settings_qml->setAudioVolume(params.value("audio_volume").toInt());
+    if (params.contains("vulkan_deferred_swap")) settings_qml->setVulkanDeferredSwap(params.value("vulkan_deferred_swap").toBool());
+    if (params.contains("frame_driven_presentation"))
+        window->setFrameDrivenPresentationEnabled(params.value("frame_driven_presentation").toBool());
+    if (params.contains("overlap_content_sampling"))
+        window->setOverlapContentSampling(params.value("overlap_content_sampling").toBool());
+    if (params.contains("gpu_pass_timing"))
+        window->setGpuPassTimingEnabled(params.value("gpu_pass_timing").toBool());
+    if (params.contains("spatial_static_offsets")) {
+        const bool enabled = params.value("spatial_static_offsets").toBool();
+        window->setSpatialStaticOffsetsEnabled(enabled);
+        settings->SetSpatialStaticOffsets(enabled);
+        settings->Sync();
+    }
+    if (reconnect) reconnectRuntimeSession();
+    auto out = runtimeStatus();
+    out["effect"] = reconnect ? "reconnecting" : (session ? "applied_live" : "saved_for_next_session");
+    return out;
 }

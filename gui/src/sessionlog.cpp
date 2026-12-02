@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 #include <sessionlog.h>
+#include <runtimelog.h>
 #include <chiaki/log.h>
 
 #include <QStandardPaths>
@@ -69,6 +70,8 @@ void SessionLog::PrepareShutdown()
 void SessionLog::Log(ChiakiLogLevel level, const char *msg)
 {
 	QString sanitized_msg = sanitize ? SanitizeLogMessage(QString::fromUtf8(msg)) : QString::fromUtf8(msg);
+	// The runtime ring always redacts, regardless of the file/console preference.
+	RuntimeLog::Append(level, sanitize ? sanitized_msg : SanitizeLogMessage(sanitized_msg));
 	QByteArray sanitized_utf8 = sanitized_msg.toUtf8();
 	const char *output_msg = sanitized_utf8.constData();
 
