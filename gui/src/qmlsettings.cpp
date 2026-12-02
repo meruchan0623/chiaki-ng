@@ -312,6 +312,17 @@ void QmlSettings::setButtonsByPosition(bool buttonsByPosition)
     emit buttonsByPositionChanged();
 }
 
+bool QmlSettings::controllerTouchpadGestures() const
+{
+    return settings->GetControllerTouchpadGesturesEnabled();
+}
+
+void QmlSettings::setControllerTouchpadGestures(bool enabled)
+{
+    settings->SetControllerTouchpadGesturesEnabled(enabled);
+    emit controllerTouchpadGesturesChanged();
+}
+
 bool QmlSettings::startMicUnmuted() const
 {
     return settings->GetStartMicUnmuted();
@@ -1895,6 +1906,7 @@ void QmlSettings::refreshAllKeys()
     emit hapticOverrideChanged();
     emit rumbleHapticsIntensityChanged();
     emit buttonsByPositionChanged();
+    emit controllerTouchpadGesturesChanged();
     emit allowJoystickBackgroundEventsChanged();
     emit startMicUnmutedChanged();
     emit showStreamStatsChanged();

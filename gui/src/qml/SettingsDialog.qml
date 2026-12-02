@@ -2767,7 +2767,7 @@ DialogView {
                                     else
                                         dpadTouch;
                                 }
-                                KeyNavigation.down: rumbleHaptics
+                                KeyNavigation.down: controllerTouchpadGestures
                                 KeyNavigation.left: posButtons
                                 KeyNavigation.right: posButtons
                             }
@@ -2776,6 +2776,16 @@ DialogView {
                                 Layout.alignment: Qt.AlignRight
                                 text: qsTr("(Unchecked)")
                             }
+                        }
+                        C.CheckBox {
+                            id: controllerTouchpadGestures
+                            Layout.alignment: Qt.AlignHCenter
+                            text: qsTr("Enable controller touchpad gestures")
+                            checked: Chiaki.settings.controllerTouchpadGestures
+                            onClicked: Chiaki.settings.controllerTouchpadGestures = checked
+                            KeyNavigation.priority: KeyNavigation.BeforeItem
+                            KeyNavigation.up: posButtons
+                            KeyNavigation.down: rumbleHaptics
                         }
                         RowLayout {
                             spacing: 10
