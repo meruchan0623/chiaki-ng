@@ -80,6 +80,8 @@ if(APPLE)
 		src/macMicPermission.m
 		include/macWakeSleep.h
 		src/macWakeSleep.cpp
+		include/macdualsensehaptics.h
+		src/macdualsensehaptics.cpp
 	)
 elseif(WIN32)
 	list(APPEND SOURCE_FILES

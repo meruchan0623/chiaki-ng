@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+project(dualsense_bt_packet LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+add_executable(dualsense-bt-packet main.cpp)
+target_include_directories(dualsense-bt-packet PRIVATE ../../../gui/include)
+enable_testing()
+add_test(NAME dualsense-bt-packet COMMAND dualsense-bt-packet)

@@ -810,7 +810,7 @@ bool Controller::IsWireless()
 void Controller::SetDualSenseRumble(uint8_t left, uint8_t right)
 {
 #ifdef CHIAKI_GUI_ENABLE_SDL_GAMECONTROLLER
-	if(!controller)
+	if(!controller || native_haptics)
 		return;
 	if(!is_dualsense && !is_dualsense_edge)
 		return;
@@ -818,13 +818,13 @@ void Controller::SetDualSenseRumble(uint8_t left, uint8_t right)
 	SDL_zero(state);
 	// Match SDL's DualSense driver: the Edge and firmware 0 (often all that is read over
 	// Bluetooth) take the current rumble bits, which newer firmware needs to rumble at all
-	if(!is_dualsense_edge && firmware_version != 0 && firmware_version < 0x0224)
+	if((left || right) && !is_dualsense_edge && firmware_version != 0 && firmware_version < 0x0224)
 	{
 		state.ucEnableBits1 |= 0x01;
 		state.ucRumbleLeft = left >> 1;
 		state.ucRumbleRight = right >> 1;
 	}
-	else
+	else if(left || right)
 	{
 		state.ucEnableBits3 |= 0x04;
 		state.ucRumbleLeft = left;
@@ -832,9 +832,29 @@ void Controller::SetDualSenseRumble(uint8_t left, uint8_t right)
 	}
 	state.rgucUnknown1[4] = manager->GetDualSenseIntensity();
 	state.ucEnableBits2 |= 0x40;
-	state.ucEnableBits1 |= 0x02;
+	if(left || right)
+		state.ucEnableBits1 |= 0x02; // nonzero legacy rumble disables waveform playback
 	SDL_GameControllerSendEffect(controller, &state, sizeof(state));
 #endif
+}
+
+QString Controller::GetSerial() const
+{
+#ifdef CHIAKI_GUI_ENABLE_SDL_GAMECONTROLLER
+	const char *serial = controller ? SDL_GameControllerGetSerial(controller) : nullptr;
+	return serial ? QString::fromUtf8(serial) : QString();
+#else
+	return {};
+#endif
+}
+
+void Controller::SetNativeHaptics(bool enabled)
+{
+#ifdef CHIAKI_GUI_ENABLE_SDL_GAMECONTROLLER
+	if(enabled && !native_haptics)
+		SetDualSenseRumble(0, 0); // clear emulation flags, preserving adaptive triggers
+#endif
+	native_haptics = enabled;
 }
 
 void Controller::SetRumble(uint8_t left, uint8_t right)

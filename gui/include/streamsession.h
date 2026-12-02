@@ -25,6 +25,7 @@
 // Using Q_OS_MACOS instead of __APPLE__ doesn't work for the necessary enums to be included
 #ifdef __APPLE__
 #include <macMicPermission.h>
+#include <macdualsensehaptics.h>
 #endif
 
 #include "exception.h"
@@ -215,7 +216,7 @@ class StreamSession : public QObject
 		bool sdeck_orient_dirty;
 		bool vertical_sdeck;
 #endif
-		QQueue<uint16_t> rumble_haptics;
+		QQueue<QPair<uint16_t, uint16_t>> rumble_haptics;
 		bool rumble_haptics_connected;
 		bool rumble_haptics_on;
 		float PS_TOUCHPAD_MAX_X, PS_TOUCHPAD_MAX_Y;
@@ -279,6 +280,9 @@ class StreamSession : public QObject
 		QQueue<QByteArray> echo_to_cancel;
 #endif
 		SDL_AudioDeviceID haptics_output;
+#ifdef Q_OS_MACOS
+		MacDualSenseHaptics bluetooth_haptics;
+#endif
 		// A connected controller restarts the retries; older ones stop
 		quint64 haptics_retry_generation = 0;
 		size_t haptics_retry_attempt = 0;
@@ -329,7 +333,7 @@ class StreamSession : public QObject
 		void ConnectSdeckHaptics();
 		void StopSdeckHaptics();
 #endif
-		void QueueRumbleHaptics(uint16_t strength);
+		void QueueRumbleHaptics(uint16_t left, uint16_t right);
 		void ConnectRumbleHaptics();
 
 	public:
@@ -382,7 +386,7 @@ class StreamSession : public QObject
 
 	signals:
 		void FfmpegFrameAvailable();
-		void RumbleHapticPushed(uint16_t strength);
+		void RumbleHapticPushed(uint16_t left, uint16_t right);
 #if CHIAKI_GUI_ENABLE_STEAMDECK_NATIVE
 		void SdeckHapticPushed(haptic_packet_t packetl, haptic_packet_t packetr);
 #endif

@@ -96,6 +96,7 @@ class Controller : public QObject
 		bool updating_mapping_button;
 		bool enable_analog_stick_mapping;
 		bool is_dualsense;
+		bool native_haptics = false;
 		bool is_handheld;
 		bool is_steam_virtual;
 		bool is_steam_virtual_unmasked;
@@ -130,6 +131,8 @@ class Controller : public QObject
 		QString GetGUIDString();
 		ChiakiControllerState GetState();
 		void SetRumble(uint8_t left, uint8_t right);
+		void SetNativeHaptics(bool enabled);
+		QString GetSerial() const;
 		void SetTriggerEffects(uint8_t type_left, const uint8_t *data_left, uint8_t type_right, const uint8_t *data_right);
 		void SetDualsenseMic(bool on);
 		void SetHapticRumble(uint16_t left, uint16_t right);

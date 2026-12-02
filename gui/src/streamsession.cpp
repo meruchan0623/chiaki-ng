@@ -759,6 +759,7 @@ StreamSession::~StreamSession()
 		{
 			const uint8_t clear_effect[10] = { 0 };
 			controller->SetTriggerEffects(0x05, clear_effect, 0x05, clear_effect);
+			controller->SetNativeHaptics(false);
 			controller->SetRumble(0,0);
 			controller->Unref();
 		}
@@ -1246,6 +1247,10 @@ void StreamSession::RetryHaptics(quint64 generation)
 	ConnectHaptics();
 	if(this->haptics_output > 0)
 		return;
+#ifdef Q_OS_MACOS
+	if(bluetooth_haptics.Active())
+		return;
+#endif
 	// The audio device can take a moment to open after it appears, so keep trying with a growing
 	// delay; one that appears later still is picked up when SDL reports it. A DualSense on battery
 	// has no audio device to wait for
@@ -1800,6 +1805,11 @@ void StreamSession::InitHaptics()
 
 void StreamSession::DisconnectHaptics()
 {
+#ifdef Q_OS_MACOS
+	bluetooth_haptics.Stop();
+#endif
+	for(auto controller : controllers)
+		controller->SetNativeHaptics(false);
 	haptics_retry_generation++;
 	if (this->haptics_output > 0)
 	{
@@ -1818,15 +1828,33 @@ void StreamSession::ConnectRumbleHaptics()
 	auto rumble_haptics_interval = RUMBLE_HAPTICS_PACKETS_PER_RUMBLE * 10;
 	auto rumble_haptics_timer = new QTimer(this);
 	connect(rumble_haptics_timer, &QTimer::timeout, this, [this]{
-		bool changed = false;
-		uint32_t strength = 0;
+#ifdef Q_OS_MACOS
+		const bool native_active = haptics_output > 0 || bluetooth_haptics.Active();
+#else
+		const bool native_active = haptics_output > 0;
+#endif
+		for(auto controller : controllers)
+			if(controller->IsDualSense() || controller->IsDualSenseEdge())
+				controller->SetNativeHaptics(native_active);
+		if(native_active)
+		{
+			rumble_haptics.clear();
+			rumble_haptics_on = false;
+			return;
+		}
+		uint32_t left = 0, right = 0;
 		for(size_t i = 0; i < RUMBLE_HAPTICS_PACKETS_PER_RUMBLE; i++)
 		{
 			if(!rumble_haptics.isEmpty())
-				strength += rumble_haptics.dequeue();
+			{
+				auto sample = rumble_haptics.dequeue();
+				left += sample.first;
+				right += sample.second;
+			}
 		}
-		strength /= RUMBLE_HAPTICS_PACKETS_PER_RUMBLE;
-		QMetaObject::invokeMethod(this, [this, strength]() {
+		left /= RUMBLE_HAPTICS_PACKETS_PER_RUMBLE;
+		right /= RUMBLE_HAPTICS_PACKETS_PER_RUMBLE;
+		{
 			for(auto controller : controllers)
 			{
 #if CHIAKI_GUI_ENABLE_STEAMDECK_NATIVE
@@ -1836,21 +1864,24 @@ void StreamSession::ConnectRumbleHaptics()
 #endif
 					continue;
 
-				if(strength > 0 || rumble_haptics_on)
-					controller->SetHapticRumble(strength, strength);
+				if(left > 0 || right > 0 || rumble_haptics_on)
+					controller->SetHapticRumble(left, right);
 			}
-		});
-		rumble_haptics_on = strength > 0 ? true : false;
+		}
+		rumble_haptics_on = left > 0 || right > 0;
 	});
 	rumble_haptics_timer->start(rumble_haptics_interval);
 	rumble_haptics_connected = true;
 }
 
-void StreamSession::QueueRumbleHaptics(uint16_t strength)
+void StreamSession::QueueRumbleHaptics(uint16_t left, uint16_t right)
 {
 	if(!rumble_haptics_connected)
 		return;
-	rumble_haptics.enqueue(strength);
+	// Keep at most 60 ms, including silent frames, to preserve timing.
+	while(rumble_haptics.size() >= 6)
+		rumble_haptics.dequeue();
+	rumble_haptics.enqueue(qMakePair(left, right));
 }
 
 void StreamSession::ConnectHaptics()
@@ -1866,6 +1897,19 @@ void StreamSession::ConnectHaptics()
 		return;
 	}
 #ifdef Q_OS_MACOS
+	if(bluetooth_haptics.Active())
+		return;
+	for(auto controller : controllers)
+	{
+		if((controller->IsDualSense() || controller->IsDualSenseEdge()) &&
+			bluetooth_haptics.Start(controller->GetSerial(), log.GetChiakiLog()))
+		{
+			controller->SetNativeHaptics(true);
+			rumble_haptics.clear();
+			rumble_haptics_on = false;
+			return;
+		}
+	}
 	CHIAKI_LOGW(this->log.GetChiakiLog(), "If haptics aren't working, please configure your DualSense audio device as quadrophonic in Applications/Utitilities/Audio Midi Setup on your Mac");
 #endif
 	SDL_AudioSpec want, have;
@@ -1893,11 +1937,12 @@ void StreamSession::ConnectHaptics()
 		SDL_PauseAudioDevice(haptics_output, 0);
 		CHIAKI_LOGI(log.GetChiakiLog(), "Haptics Audio Device '%s' opened with %d channels @ %d Hz, buffer size %u (driver=%s)", device_name, have.channels, have.freq, have.size, SDL_GetCurrentAudioDriver());
 		QMetaObject::invokeMethod(this, [this]() {
-			const uint8_t clear_effect[10] = { 0 };
+			rumble_haptics.clear();
+			rumble_haptics_on = false;
 			for(auto controller : controllers)
 			{
 				if(controller->IsDualSense() || controller->IsDualSenseEdge())
-					controller->SetTriggerEffects(0x05, clear_effect, 0x05, clear_effect);
+					controller->SetNativeHaptics(true);
 			}
 		});
 		return;
@@ -2247,6 +2292,12 @@ void StreamSession::PushHapticsFrame(uint8_t *buf, size_t buf_size)
 		return;
 	}
 #endif
+#ifdef Q_OS_MACOS
+	// Preserve the signed stereo waveform; no envelope extraction or rumble conversion.
+	if(bluetooth_haptics.Push(buf, buf_size, ps5_rumble_intensity < 0 ? 0.0f : haptic_override))
+		return;
+#endif
+
 	if((rumble_haptics_intensity != RumbleHapticsIntensity::Off) && haptics_output == 0)
 	{
 		int16_t amplitudel = 0, amplituder = 0;
@@ -2262,15 +2313,12 @@ void StreamSession::PushHapticsFrame(uint8_t *buf, size_t buf_size)
 			suml += static_cast<uint32_t>(qFabs(amplitudel)) * 2;
 			sumr += static_cast<uint32_t>(qFabs(amplituder)) * 2;
 		}
-		uint32_t temp_left = (suml / buf_count);
-		uint32_t temp_right = (sumr / buf_count);
-		uint16_t original_strength = (temp_left > temp_right) ? temp_left : temp_right;
+		uint32_t temp_left = std::min<uint32_t>(suml / buf_count, UINT16_MAX);
+		uint32_t temp_right = std::min<uint32_t>(sumr / buf_count, UINT16_MAX);
 		uint16_t left = 0;
 		uint16_t right = 0;
 		temp_left = (temp_left > HAPTIC_RUMBLE_MIN_STRENGTH) ? temp_left : 0;
 		temp_right = (temp_right > HAPTIC_RUMBLE_MIN_STRENGTH) ? temp_right : 0;
-		if(temp_left == 0 && temp_right == 0)
-			return;
 		switch(rumble_haptics_intensity)
 		{
 			case RumbleHapticsIntensity::VeryWeak:
@@ -2305,7 +2353,6 @@ void StreamSession::PushHapticsFrame(uint8_t *buf, size_t buf_size)
 		// Set minimum rumble value if above rumble min for controllers that shift up to 9 bits when rumbling
 		left = ((left > 0 && left < (1 << 9)) ? (1 << 9) : left);
 		right = ((right > 0 && right < (1 << 9)) ? (1 << 9) : right);
-		uint16_t strength = (left > right) ? left : right;
 		bool send_rumble_haptics = false;
 		for(auto controller : controllers)
 		{
@@ -2318,7 +2365,7 @@ void StreamSession::PushHapticsFrame(uint8_t *buf, size_t buf_size)
 			send_rumble_haptics = true;
 		}
 		if(send_rumble_haptics)
-			emit RumbleHapticPushed(strength);
+			emit RumbleHapticPushed(left, right);
 		return;
 	}
 	if(haptics_output == 0)
