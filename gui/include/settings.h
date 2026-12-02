@@ -264,7 +264,7 @@ class Settings : public QObject
 		void SetVSyncEnabled(bool enabled)     { settings.setValue("settings/vsync", enabled); }
 		uint32_t GetLogLevelMask();
 
-		bool GetHideCursor() const				{ return settings.value("settings/hide_cursor", true).toBool(); }
+		bool GetHideCursor() const				{ return settings.value("settings/hide_cursor", false).toBool(); }
 		void SetHideCursor(bool enabled)		{ settings.setValue("settings/hide_cursor", enabled); }
 
 		RumbleHapticsIntensity GetRumbleHapticsIntensity() const;
