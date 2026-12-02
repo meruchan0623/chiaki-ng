@@ -7,7 +7,7 @@
 #include <argp.h>
 #include <string.h>
 
-static char doc[] = "Send a PS4 or PS5 wakeup packet.";
+static char doc[] = "发送 PS4 或 PS5 唤醒数据包。";
 
 #define ARG_KEY_HOST 'h'
 #define ARG_KEY_REGISTKEY 'r'
@@ -15,10 +15,10 @@ static char doc[] = "Send a PS4 or PS5 wakeup packet.";
 #define ARG_KEY_PS5 '5'
 
 static struct argp_option options[] = {
-	{ "host", ARG_KEY_HOST, "Host", 0, "Host to send wakeup packet to", 0 },
-	{ "registkey", ARG_KEY_REGISTKEY, "RegistKey", 0, "Remote Play registration key (plaintext)", 0 },
+	{ "host", ARG_KEY_HOST, "Host", 0, "接收唤醒数据包的主机", 0 },
+	{ "registkey", ARG_KEY_REGISTKEY, "RegistKey", 0, "远程游玩注册密钥（明文）", 0 },
 	{ "ps4", ARG_KEY_PS4, NULL, 0, "PlayStation 4", 0 },
-	{ "ps5", ARG_KEY_PS5, NULL, 0, "PlayStation 5 (default)", 0 },
+	{ "ps5", ARG_KEY_PS5, NULL, 0, "PlayStation 5（默认）", 0 },
 	{ 0 }
 };
 
@@ -69,17 +69,17 @@ CHIAKI_EXPORT int chiaki_cli_cmd_wakeup(ChiakiLog *log, int argc, char *argv[])
 
 	if(!arguments.host)
 	{
-		fprintf(stderr, "No host specified, see --help.\n");
+		fprintf(stderr, "未指定主机，请参阅 --help。\n");
 		return 1;
 	}
 	if(!arguments.registkey)
 	{
-		fprintf(stderr, "No registration key specified, see --help.\n");
+		fprintf(stderr, "未指定注册密钥，请参阅 --help。\n");
 		return 1;
 	}
 	if(strlen(arguments.registkey) > 8)
 	{
-		fprintf(stderr, "Given registkey is too long.\n");
+		fprintf(stderr, "提供的 registkey 过长。\n");
 		return 1;
 	}
 

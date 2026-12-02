@@ -9,16 +9,16 @@
 #include <string.h>
 
 static const char doc[] =
-	"CLI for Chiaki (PlayStation Remote Play Client)"
+	"Chiaki 命令行工具（PlayStation 远程游玩客户端）"
 	"\v"
-	"Supported commands are:\n"
-	"  discover    Discover Consoles.\n"
-	"  wakeup      Send Wakeup Packet.\n";
+	"支持的命令：\n"
+	"  discover    发现主机。\n"
+	"  wakeup      发送唤醒数据包。\n";
 
 #define ARG_KEY_VERBOSE 'v'
 
 static struct argp_option options[] = {
-	{ "verbose", ARG_KEY_VERBOSE, NULL, 0, "Verbose Logging", 0 },
+	{ "verbose", ARG_KEY_VERBOSE, NULL, 0, "详细日志", 0 },
 	{ 0 }
 };
 

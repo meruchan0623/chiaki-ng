@@ -11,14 +11,14 @@
 #include <string.h>
 #include <netinet/in.h>
 
-static char doc[] = "Send a PS4 or PS5 discovery request.";
+static char doc[] = "发送 PS4 或 PS5 发现请求。";
 
 #define ARG_KEY_HOST 'h'
 #define ARG_KEY_TIMEOUT 't'
 
 static struct argp_option options[] = {
-	{ "host", ARG_KEY_HOST, "Host", 0, "Host to send discovery request to", 0 },
-	{ "timeout", ARG_KEY_TIMEOUT, "Timeout", 0, "Number of seconds to wait for request to return (default=2)", 0},
+	{ "host", ARG_KEY_HOST, "Host", 0, "接收发现请求的主机", 0 },
+	{ "timeout", ARG_KEY_TIMEOUT, "Timeout", 0, "等待请求返回的秒数（默认 2 秒）", 0},
 	{ 0 }
 };
 
@@ -57,32 +57,32 @@ static void discovery_cb(ChiakiDiscoveryHost *host, void *user)
 	ChiakiLog *log = user;
 
 	CHIAKI_LOGI(log, "--");
-	CHIAKI_LOGI(log, "Discovered Host:");
-	CHIAKI_LOGI(log, "State:                             %s", chiaki_discovery_host_state_string(host->state));
+	CHIAKI_LOGI(log, "发现主机：");
+	CHIAKI_LOGI(log, "状态：                             %s", chiaki_discovery_host_state_string(host->state));
 
 	if(host->system_version)
-		CHIAKI_LOGI(log, "System Version:                    %s", host->system_version);
+		CHIAKI_LOGI(log, "系统版本：                         %s", host->system_version);
 
 	if(host->device_discovery_protocol_version)
-		CHIAKI_LOGI(log, "Device Discovery Protocol Version: %s", host->device_discovery_protocol_version);
+		CHIAKI_LOGI(log, "设备发现协议版本：                 %s", host->device_discovery_protocol_version);
 
 	if(host->host_request_port)
-		CHIAKI_LOGI(log, "Request Port:                      %hu", (unsigned short)host->host_request_port);
+		CHIAKI_LOGI(log, "请求端口：                         %hu", (unsigned short)host->host_request_port);
 
 	if(host->host_name)
-		CHIAKI_LOGI(log, "Host Name:                         %s", host->host_name);
+		CHIAKI_LOGI(log, "主机名：                           %s", host->host_name);
 
 	if(host->host_type)
-		CHIAKI_LOGI(log, "Host Type:                         %s", host->host_type);
+		CHIAKI_LOGI(log, "主机类型：                         %s", host->host_type);
 
 	if(host->host_id)
-		CHIAKI_LOGI(log, "Host ID:                           %s", host->host_id);
+		CHIAKI_LOGI(log, "主机 ID：                          %s", host->host_id);
 
 	if(host->running_app_titleid)
-		CHIAKI_LOGI(log, "Running App Title ID:              %s", host->running_app_titleid);
+		CHIAKI_LOGI(log, "正在运行的游戏 ID：                %s", host->running_app_titleid);
 
 	if(host->running_app_name)
-		CHIAKI_LOGI(log, "Running App Name:                  %s%s", host->running_app_name, (strcmp(host->running_app_name, "Persona 5") == 0 ? " (best game ever)" : ""));
+		CHIAKI_LOGI(log, "正在运行的应用：                   %s%s", host->running_app_name, (strcmp(host->running_app_name, "Persona 5") == 0 ? "（有史以来最棒的游戏）" : ""));
 
 	CHIAKI_LOGI(log, "--");
 }
@@ -97,7 +97,7 @@ CHIAKI_EXPORT int chiaki_cli_cmd_discover(ChiakiLog *log, int argc, char *argv[]
 
 	if(!arguments.host)
 	{
-		fprintf(stderr, "No host specified, see --help.\n");
+		fprintf(stderr, "未指定主机，请参阅 --help。\n");
 		return 1;
 	}
 
