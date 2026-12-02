@@ -31,6 +31,34 @@ DialogView {
 
             Label {
                 Layout.alignment: Qt.AlignRight
+                text: qsTr("Mini-LED Shadow Boost")
+            }
+
+            C.Slider {
+                id: shadowBoost
+                firstInFocusChain: true
+                Layout.preferredWidth: 250
+                from: 0
+                to: 100
+                stepSize: 5
+                value: Chiaki.settings.displayShadowBoost
+                Accessible.name: qsTr("Mini-LED Shadow Boost")
+                onMoved: Chiaki.settings.displayShadowBoost = value
+
+                Label {
+                    anchors {
+                        left: parent.right
+                        verticalCenter: parent.verticalCenter
+                        leftMargin: 10
+                    }
+                    text: shadowBoost.value === 0 ? qsTr("Off") : qsTr("%1%").arg(shadowBoost.value)
+                }
+            }
+
+            Item { }
+
+            Label {
+                Layout.alignment: Qt.AlignRight
                 text: qsTr("Target Primaries:")
             }
 

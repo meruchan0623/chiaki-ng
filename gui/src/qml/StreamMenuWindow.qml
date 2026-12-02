@@ -83,6 +83,19 @@ Window {
             color: "#2b2b2b"
         }
 
+        StreamShadowBoost {
+            id: shadowBoost
+            anchors {
+                left: parent.left
+                top: parent.top
+                leftMargin: 30
+                topMargin: 12
+            }
+            visible: !!Chiaki.session
+            enabled: streamMenuWindow.open
+            onDismissRequested: streamMenuWindow.closeRequested()
+        }
+
         RowLayout {
             anchors {
                 left: parent.left

@@ -1,6 +1,7 @@
 #include "qmlmainwindow.h"
 #include "qmlbackend.h"
 #include "qmlsvgprovider.h"
+#include "shadowboost.h"
 #include "chiaki/log.h"
 #include "chiaki/time.h"
 #include "streamsession.h"
@@ -26,7 +27,6 @@ extern "C" {
 }
 
 #include <QByteArray>
-#include <QJsonArray>
 #include <QPointer>
 #include <QColor>
 #include <QDebug>
@@ -2366,7 +2366,7 @@ static const char *render_params_path()
     return qPrintable(path);
 }
 
-static const struct pl_hook *load_mpv_hook(pl_gpu gpu, const QString &path)
+static const struct pl_hook *load_mpv_hook(pl_gpu gpu, const QString &path, bool static_offsets = false)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -2375,6 +2375,8 @@ static const struct pl_hook *load_mpv_hook(pl_gpu gpu, const QString &path)
     }
 
     QByteArray shader = file.readAll();
+    if (static_offsets)
+        shader = QByteArray::fromStdString(spatialShaderWithConstantOffsets(shader.toStdString()));
     const struct pl_hook *hook = pl_mpv_user_shader_parse(gpu, shader.constData(), static_cast<size_t>(shader.size()));
     if (!hook)
         qCWarning(chiakiGui) << "Failed to parse shader resource" << path;
@@ -2630,6 +2632,7 @@ QmlMainWindow::~QmlMainWindow()
     // buffers/textures via p->gpu), so they must be released before the GPU is.
     pl_mpv_user_shader_destroy(&fsr_hook);
     pl_mpv_user_shader_destroy(&fsrcnnx_hook_8);
+    pl_mpv_user_shader_destroy(&fsrcnnx_hook_8_static_offsets);
     pl_mpv_user_shader_destroy(&fsrcnnx_hook_16);
     if (render_backend == RenderBackend::Vulkan) {
         pl_vulkan_destroy(&placebo_vulkan);
@@ -2830,6 +2833,8 @@ void QmlMainWindow::setVideoPreset(VideoPreset preset)
 void QmlMainWindow::setSettings(Settings *new_settings)
 {
     settings = new_settings;
+    setSpatialStaticOffsetsEnabled(settings->GetSpatialStaticOffsets());
+    setDisplayShadowBoost(settings->GetDisplayShadowBoost());
     QString profile = settings->GetCurrentProfile();
     qCCritical(chiakiGui) << "Current Profile: " << profile;
     if(profile.isEmpty())
@@ -5350,6 +5355,9 @@ renderer_backend_ready:
     this->renderparams_changed = true;
     this->fsr_hook = load_mpv_hook(placeboGpu(), QStringLiteral(":/shaders/FSR.glsl"));
     this->fsrcnnx_hook_8 = load_mpv_hook(placeboGpu(), QStringLiteral(":/shaders/FSRCNNX_x2_8-0-4-1.glsl"));
+    if (render_backend == RenderBackend::Vulkan)
+        this->fsrcnnx_hook_8_static_offsets = load_mpv_hook(
+            placeboGpu(), QStringLiteral(":/shaders/FSRCNNX_x2_8-0-4-1.glsl"), true);
     this->fsrcnnx_hook_16 = load_mpv_hook(placeboGpu(), QStringLiteral(":/shaders/FSRCNNX_x2_16-0-4-1.glsl"));
 
 
@@ -5910,6 +5918,12 @@ void QmlMainWindow::updatePlacebo()
         presentation_metrics.reset();
     }
     schedule_frame_mixer_active.storeRelaxed(configuredFrameMixerEnabledForScheduling() ? 1 : 0);
+}
+
+void QmlMainWindow::setDisplayShadowBoost(int percent)
+{
+    if (display_shadow_boost.fetchAndStoreRelaxed(percent) != percent && stream_session_active.loadAcquire())
+        scheduleUpdate();
 }
 
 void QmlMainWindow::updateVSync()
@@ -7640,11 +7654,23 @@ void QmlMainWindow::render()
                                                fsr_hook, fsrcnnx_hook_8, fsrcnnx_hook_16);
         }
     }
+    const bool use_static_offsets = fsrcnnx_hook && fsrcnnx_hook == fsrcnnx_hook_8
+        && video_preset == VideoPreset::HighQualitySpatial && fsrcnnx_hook_8_static_offsets
+        && spatialStaticOffsetsEnabled();
+    if (use_static_offsets)
+        fsrcnnx_hook = fsrcnnx_hook_8_static_offsets;
+    int shadow_boost = apply_display_target ? display_shadow_boost.loadRelaxed() : 0;
+    struct pl_hook shadow_boost_hook = {};
     QVarLengthArray<const struct pl_hook *, 4> active_hooks;
-    if (fsrcnnx_hook) {
+    if (fsrcnnx_hook || shadow_boost) {
         if (params.num_hooks > 0)
             active_hooks.append(params.hooks, params.num_hooks);
-        active_hooks.append(fsrcnnx_hook);
+        if (fsrcnnx_hook)
+            active_hooks.append(fsrcnnx_hook);
+        if (shadow_boost) {
+            shadow_boost_hook = makeShadowBoostHook(shadow_boost);
+            active_hooks.append(&shadow_boost_hook);
+        }
         params.hooks = active_hooks.constData();
         params.num_hooks = active_hooks.size();
     }

@@ -471,6 +471,18 @@ Item {
                 }
             }
 
+            StreamShadowBoost {
+                id: shadowBoost
+                anchors {
+                    left: parent.left
+                    top: parent.top
+                    leftMargin: 30
+                    topMargin: 12
+                }
+                visible: !!Chiaki.session
+                onDismissRequested: menuController.close()
+            }
+
             RowLayout {
                 anchors {
                     left: parent.left

@@ -490,6 +490,20 @@ void QmlSettings::setCodecRemotePS5(int codec)
     emit codecRemotePS5Changed();
 }
 
+int QmlSettings::displayShadowBoost() const
+{
+    return settings->GetDisplayShadowBoost();
+}
+
+void QmlSettings::setDisplayShadowBoost(int percent)
+{
+    percent = qBound(0, percent, 100);
+    if (percent == displayShadowBoost())
+        return;
+    settings->SetDisplayShadowBoost(percent);
+    emit displayShadowBoostChanged();
+}
+
 int QmlSettings::displayTargetContrast() const
 {
     return settings->GetDisplayTargetContrast();
@@ -497,6 +511,7 @@ int QmlSettings::displayTargetContrast() const
 void QmlSettings::setDisplayTargetContrast(int contrast)
 {
     settings->SetDisplayTargetContrast(contrast);
+    emit displayShadowBoostChanged();
     emit displayTargetContrastChanged();
 }
 

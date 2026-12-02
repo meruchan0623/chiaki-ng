@@ -345,6 +345,9 @@ class Settings : public QObject
 		void SetCodecLocalPS5(ChiakiCodec codec);
 		void SetCodecRemotePS5(ChiakiCodec codec);
 
+		int GetDisplayShadowBoost() const;
+		void SetDisplayShadowBoost(int percent);
+
 		int GetDisplayTargetContrast() const;
 		void SetDisplayTargetContrast(int contrast);
 
@@ -366,6 +369,8 @@ class Settings : public QObject
 		void SetUseZeroCopy(bool enabled) { settings.setValue("settings/use_zero_copy", enabled); }
 		bool GetVulkanDeferredSwap() const { return settings.value("settings/vulkan_deferred_swap", false).toBool(); }
 		void SetVulkanDeferredSwap(bool enabled) { settings.setValue("settings/vulkan_deferred_swap", enabled); }
+		bool GetSpatialStaticOffsets() const { return settings.value("settings/spatial_static_offsets", false).toBool(); }
+		void SetSpatialStaticOffsets(bool enabled) { settings.setValue("settings/spatial_static_offsets", enabled); }
 
 		WindowType GetWindowType() const;
 		void SetWindowType(WindowType type);

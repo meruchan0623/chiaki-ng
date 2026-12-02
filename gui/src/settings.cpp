@@ -1174,6 +1174,16 @@ void Settings::SetSuspendAction(SuspendAction action)
 	settings.setValue("settings/suspend_action", suspend_action_values[action]);
 }
 
+int Settings::GetDisplayShadowBoost() const
+{
+	return qBound(0, settings.value("settings/display_shadow_boost", 0).toInt(), 100);
+}
+
+void Settings::SetDisplayShadowBoost(int percent)
+{
+	settings.setValue("settings/display_shadow_boost", qBound(0, percent, 100));
+}
+
 int Settings::GetDisplayTargetContrast() const
 {
 	return settings.value("settings/display_target_contrast", 0).toInt();

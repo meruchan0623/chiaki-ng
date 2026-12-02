@@ -34,6 +34,7 @@ class QmlSettings : public QObject
     Q_PROPERTY(bool showStreamStats READ showStreamStats WRITE setShowStreamStats NOTIFY showStreamStatsChanged)
     Q_PROPERTY(bool streamerMode READ streamerMode WRITE setStreamerMode NOTIFY streamerModeChanged)
     Q_PROPERTY(float hapticOverride READ hapticOverride WRITE setHapticOverride NOTIFY hapticOverrideChanged)
+    Q_PROPERTY(int displayShadowBoost READ displayShadowBoost WRITE setDisplayShadowBoost NOTIFY displayShadowBoostChanged)
     Q_PROPERTY(int displayTargetContrast READ displayTargetContrast WRITE setDisplayTargetContrast NOTIFY displayTargetContrastChanged)
     Q_PROPERTY(int displayTargetPeak READ displayTargetPeak WRITE setDisplayTargetPeak NOTIFY displayTargetPeakChanged)
     Q_PROPERTY(int displayTargetPrim READ displayTargetPrim WRITE setDisplayTargetPrim NOTIFY displayTargetPrimChanged)
@@ -183,6 +184,9 @@ public:
 
     bool streamerMode() const;
     void setStreamerMode(bool enabled);
+
+    int displayShadowBoost() const;
+    void setDisplayShadowBoost(int percent);
 
     int displayTargetContrast() const;
     void setDisplayTargetContrast(int contrast);
@@ -658,6 +662,7 @@ signals:
     void codecLocalPS5Changed();
     void codecRemotePS5Changed();
     void vulkanDeferredSwapChanged();
+    void displayShadowBoostChanged();
     void displayTargetPeakChanged();
     void displayTargetContrastChanged();
     void displayTargetPrimChanged();

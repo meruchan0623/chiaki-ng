@@ -142,6 +142,8 @@ public:
     void setFrameDrivenPresentationEnabled(bool enabled);
     bool overlapsContentSampling() const { return overlap_content_sampling.loadAcquire() != 0; }
     void setOverlapContentSampling(bool enabled) { overlap_content_sampling.storeRelease(enabled); }
+    bool spatialStaticOffsetsEnabled() const { return spatial_static_offsets.loadAcquire() != 0; }
+    void setSpatialStaticOffsetsEnabled(bool enabled) { spatial_static_offsets.storeRelease(enabled); }
     struct DirectPresentationStats {
         quint64 overwritten_frames = 0;
         quint64 presented_frames = 0;
@@ -180,6 +182,7 @@ public:
 
     VideoPreset videoPreset() const;
     void setVideoPreset(VideoPreset mode);
+    void setDisplayShadowBoost(int percent);
 
     Q_INVOKABLE void grabInput();
     Q_INVOKABLE void releaseInput();
@@ -336,6 +339,7 @@ private:
     qint64 direct_pending_ready_us = 0;
     StreamFrameMetrics direct_frame_metrics;
     DirectPresentationStats direct_presentation_stats;
+    QAtomicInteger<int> spatial_static_offsets = 0;
 #ifdef Q_OS_MACOS
     QAtomicInteger<int> frame_driven_presentation = 1;
     QAtomicInteger<int> overlap_content_sampling = 1;
@@ -520,8 +524,10 @@ private:
     VkPhysicalDeviceDriverProperties vk_device_driver_props = {};
     pl_options renderparams_opts = {};
     bool renderparams_changed = false;
+    QAtomicInteger<int> display_shadow_boost = 0;
     const struct pl_hook *fsr_hook = nullptr;
     const struct pl_hook *fsrcnnx_hook_8 = nullptr;
+    const struct pl_hook *fsrcnnx_hook_8_static_offsets = nullptr;
     const struct pl_hook *fsrcnnx_hook_16 = nullptr;
 
     struct {
