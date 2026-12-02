@@ -22,6 +22,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.*
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.metallic.chiaki.R
+import com.metallic.chiaki.common.localizeNativeMessage
 import com.metallic.chiaki.common.Preferences
 import com.metallic.chiaki.common.ext.viewModelFactory
 import com.metallic.chiaki.databinding.ActivityStreamBinding
@@ -245,8 +246,8 @@ class StreamActivity : AppCompatActivity()
 						dialog?.dismiss()
 						val reasonStr = state.reasonString
 						val dialog = MaterialAlertDialogBuilder(this)
-							.setMessage(getString(R.string.alert_message_session_quit, state.reason.toString())
-									+ (if(reasonStr != null) "\n$reasonStr" else ""))
+							.setMessage(getString(R.string.alert_message_session_quit, localizeNativeMessage(state.reason.toString()))
+									+ (if(reasonStr != null) "\n${localizeNativeMessage(reasonStr)}" else ""))
 							.setPositiveButton(R.string.action_reconnect) { _, _ ->
 								dialog = null
 								reconnect()
@@ -274,7 +275,7 @@ class StreamActivity : AppCompatActivity()
 				{
 					dialog?.dismiss()
 					val dialog = MaterialAlertDialogBuilder(this)
-						.setMessage(getString(R.string.alert_message_session_create_error, state.error.errorCode.toString()))
+						.setMessage(getString(R.string.alert_message_session_create_error, localizeNativeMessage(state.error.errorCode.toString())))
 						.setOnDismissListener {
 							dialog = null
 							finish()
