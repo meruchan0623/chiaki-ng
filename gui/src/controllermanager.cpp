@@ -154,6 +154,9 @@ ControllerManager::ControllerManager(QObject *parent)
 		return;
 
 	auto timer = new QTimer(this);
+	// Input polling is latency-sensitive; avoid the coarse timer's coalescing.
+	// Keep the existing 4 ms cadence rather than increasing polling load.
+	timer->setTimerType(Qt::PreciseTimer);
 	connect(timer, &QTimer::timeout, this, &ControllerManager::HandleEvents);
 	timer->start(UPDATE_INTERVAL_MS);
 	auto move_timer = new QTimer(this);
