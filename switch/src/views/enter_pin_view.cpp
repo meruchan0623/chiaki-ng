@@ -26,7 +26,7 @@ void EnterPinView::draw(NVGcontext *vg, int x, int y, unsigned width, unsigned h
 	// the host is not logged in yet
 	// use callback to ensure that the message is showed on screen
 	// before the Swkbd
-	const std::string title = !this->isError ? "Please enter your login pin" : "Login PIN incorrect: please try again!";
+	const std::string title = !this->isError ? "请输入登录 PIN" : "登录 PIN 不正确，请重试！";
 	auto login_pin_input_cb = [this](int pin) {
 		// prevent users form messing with the gui
 		brls::Application::blockInputs();
@@ -36,7 +36,7 @@ void EnterPinView::draw(NVGcontext *vg, int x, int y, unsigned width, unsigned h
 		this->login_pin = pin_str;
 	};
 	brls::Swkbd::openForNumber(login_pin_input_cb,
-		title, "4 digits without spaces", PIN_MAX_LEN, "", "", "");
+		title, "4 位数字，不含空格", PIN_MAX_LEN, "", "", "");
 	CHIAKI_LOGI(this->log, "Sending pin to libchiaki");
 	ChiakiErrorCode ret = chiaki_session_set_login_pin(&(this->host->session), reinterpret_cast<const uint8_t*>(this->login_pin.c_str()), this->login_pin.length());
 	if(ret != CHIAKI_ERR_SUCCESS)	
