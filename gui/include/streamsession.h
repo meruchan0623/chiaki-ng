@@ -32,6 +32,7 @@
 #include "sessionlog.h"
 #include "controllermanager.h"
 #include "settings.h"
+#include "streammetrics.h"
 
 #include <QObject>
 #include <QImage>
@@ -161,6 +162,8 @@ class StreamSession : public QObject
 	Q_PROPERTY(bool muted READ GetMuted WRITE SetMuted NOTIFY MutedChanged)
 	Q_PROPERTY(bool cantDisplay READ GetCantDisplay NOTIFY CantDisplayChanged)
 	Q_PROPERTY(int framesLost READ GetFramesLost NOTIFY FramesLostChanged)
+	Q_PROPERTY(double packetLoss60s READ GetPacketLoss60s NOTIFY DiagnosticsChanged)
+	Q_PROPERTY(quint64 framesLost60s READ GetFramesLost60s NOTIFY DiagnosticsChanged)
 
 	private:
 		SessionLog log;
@@ -181,11 +184,17 @@ class StreamSession : public QObject
 		QString host;
 		int audio_volume;
 		double measured_bitrate = 0;
+		double received_video_mbps = -1, received_video_fps = -1, target_video_mbps = -1;
+		double input_submit_ms = -1;
 		double average_packet_loss = 0;
 		int32_t frames_lost = 0;
 		int32_t pending_frames_lost = 0;
 		double packet_loss_max = 0;
 		QList<double> packet_loss_history;
+		StreamMetricWindow<double> packet_loss_60s;
+		StreamMetricWindow<quint64> frames_lost_60s;
+		double recent_packet_loss = 0;
+		quint64 recent_frames_lost = 0;
 		QAtomicInteger<quint64> decoder_flush_generation{0};
 		bool cant_display = false;
 		int haptics_handheld;
@@ -324,6 +333,8 @@ class StreamSession : public QObject
 		void WaitHaptics();
 		void RetryHaptics(quint64 generation);
 
+		void UpdateFeedbackState(bool dpad_timer_tick);
+
 	private slots:
 		void InitAudio(unsigned int channels, unsigned int rate);
 		void InitMic(unsigned int channels, unsigned int rate);
@@ -354,7 +365,13 @@ class StreamSession : public QObject
 		void GoHome();
 		QString GetHost() { return host; }
 		bool GetConnected() { return connected; }
+		double GetReceivedVideoMbps() const { return received_video_mbps; }
+		double GetReceivedVideoFps() const { return received_video_fps; }
+		double GetTargetVideoMbps() const { return target_video_mbps; }
+		double GetInputSubmitMs() const { return input_submit_ms; }
 		double GetMeasuredBitrate()	{ return measured_bitrate; }
+		double GetPacketLoss60s() const { return recent_packet_loss; }
+		quint64 GetFramesLost60s() const { return recent_frames_lost; }
 		double GetAveragePacketLoss()	{ return average_packet_loss; }
 		quint64 DecoderFlushGeneration() const { return decoder_flush_generation.loadRelaxed(); }
 		int GetFramesLost()		{ return frames_lost; }
@@ -400,6 +417,7 @@ class StreamSession : public QObject
 		void NicknameReceived(QString nickname);
 		void ConnectedChanged();
 		void MeasuredBitrateChanged();
+		void DiagnosticsChanged();
 		void AveragePacketLossChanged();
 		void FramesLostChanged();
 		void MutedChanged();

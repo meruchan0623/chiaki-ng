@@ -686,7 +686,39 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 	QTimer *packet_loss_timer = new QTimer(this);
 	packet_loss_timer->setInterval(200);
 	packet_loss_timer->start();
-	connect(packet_loss_timer, &QTimer::timeout, this, [this]() {
+	connect(packet_loss_timer, &QTimer::timeout, this, [this, last_diagnostics_us = uint64_t(0)]() mutable {
+        ChiakiVideoStatsSnapshot video_stats = {};
+        chiaki_stream_connection_get_video_stats(&session.stream_connection, &video_stats);
+        const uint64_t now_us = chiaki_time_now_monotonic_us();
+        const bool fresh_video = video_stats.valid && now_us >= video_stats.last_sample_us
+            && now_us - video_stats.last_sample_us <= 2000000;
+        received_video_mbps = fresh_video ? video_stats.completed_bitrate_bps / 1000000.0 : -1;
+        received_video_fps = fresh_video ? video_stats.completed_fps : -1;
+        target_video_mbps = video_stats.target_bitrate_valid
+            && now_us >= video_stats.target_bitrate_last_sample_us
+            && now_us - video_stats.target_bitrate_last_sample_us <= 3000000
+            ? video_stats.target_bitrate_bps / 1000000.0 : -1;
+        input_submit_ms = -1;
+        auto *connection = &session.stream_connection;
+        if (chiaki_mutex_lock(&connection->feedback_sender_mutex) == CHIAKI_ERR_SUCCESS) {
+            if (connection->feedback_sender_active) {
+                ChiakiFeedbackSenderStats input_stats = {};
+                if (chiaki_feedback_sender_get_stats(&connection->feedback_sender, &input_stats) == CHIAKI_ERR_SUCCESS) {
+                    const auto &latest = input_stats.state.last_sample_us >= input_stats.history.last_sample_us
+                        ? input_stats.state : input_stats.history;
+                    const uint64_t input_now_us = chiaki_time_now_monotonic_us();
+                    if (latest.count && input_now_us >= latest.last_sample_us
+                        && input_now_us - latest.last_sample_us <= 2000000)
+                        input_submit_ms = latest.last_us / 1000.0;
+                }
+            }
+            chiaki_mutex_unlock(&connection->feedback_sender_mutex);
+        }
+        if (now_us - last_diagnostics_us >= 5000000) {
+            last_diagnostics_us = now_us;
+            CHIAKI_LOGI(log.GetChiakiLog(), "Local metrics: video_mbps=%.3f completed_fps=%.2f target_mbps=%.3f input_submit_ms=%.3f (-1=unavailable)",
+                received_video_mbps, received_video_fps, target_video_mbps, input_submit_ms);
+        }
 		if(packet_loss_history.size() > 10)
 			packet_loss_history.takeFirst();
 		packet_loss_history.append(session.stream_connection.congestion_control.packet_loss);
@@ -708,6 +740,11 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 			}
 			pending_frames_lost = total;
 		}
+        packet_loss_60s.record(now_us, session.stream_connection.congestion_control.packet_loss);
+        recent_packet_loss = packet_loss_60s.average(now_us);
+        frames_lost_60s.recordTotal(now_us, static_cast<quint64>(frames_lost));
+        recent_frames_lost = frames_lost_60s.sum(now_us);
+        emit DiagnosticsChanged();
 	});
 
 	StartAudioOutDrainThread();
@@ -1273,6 +1310,16 @@ void StreamSession::RetryHaptics(quint64 generation)
 
 void StreamSession::DpadSendFeedbackState()
 {
+	UpdateFeedbackState(true);
+}
+
+void StreamSession::SendFeedbackState()
+{
+	UpdateFeedbackState(false);
+}
+
+void StreamSession::UpdateFeedbackState(bool dpad_timer_tick)
+{
 	ChiakiControllerState state;
 	chiaki_controller_state_set_idle(&state);
 
@@ -1296,6 +1343,7 @@ void StreamSession::DpadSendFeedbackState()
 		for(auto &touch : state.touches)
 			touch.id = -1;
 	}
+
 	chiaki_controller_state_or(&state, &state, &keyboard_state);
 	chiaki_controller_state_or(&state, &state, &touch_state);
 
@@ -1322,63 +1370,7 @@ void StreamSession::DpadSendFeedbackState()
 		dpad_regular_touch_switched = false;
 	if(dpad_touch_increment && !dpad_regular && (state.buttons & (CHIAKI_CONTROLLER_BUTTON_DPAD_DOWN | CHIAKI_CONTROLLER_BUTTON_DPAD_LEFT | CHIAKI_CONTROLLER_BUTTON_DPAD_RIGHT | CHIAKI_CONTROLLER_BUTTON_DPAD_UP)))
 	{
-		HandleDpadTouchEvent(&state, true);
-	}
-	else
-	{
-		if(dpad_touch_id >= 0 && !dpad_touch_stop_timer->isActive())
-			dpad_touch_stop_timer->start(NEW_DPAD_TOUCH_INTERVAL_MS);
-	}
-	chiaki_controller_state_or(&state, &state, &dpad_touch_state);
-	chiaki_session_set_controller_state(&session, &state);
-}
-
-void StreamSession::SendFeedbackState()
-{
-	ChiakiControllerState state;
-	chiaki_controller_state_set_idle(&state);
-
-#if CHIAKI_GUI_ENABLE_SETSU
-	// setsu is the one that potentially has gyro/accel/orient so copy that directly first
-	state = setsu_state;
-#endif
-
-	for(auto controller : controllers)
-	{
-		auto controller_state = controller->GetState();
-		chiaki_controller_state_or(&state, &state, &controller_state);
-	}
-
-#if CHIAKI_GUI_ENABLE_STEAMDECK_NATIVE
-	chiaki_controller_state_or(&state, &state, &sdeck_state);
-#endif
-	chiaki_controller_state_or(&state, &state, &keyboard_state);
-	chiaki_controller_state_or(&state, &state, &touch_state);
-
-	if(input_block)
-	{
-		// Only unblock input after all buttons were released
-		if(input_block == 2 && !state.buttons)
-			input_block = 0;
-		else
-		{
-			chiaki_controller_state_set_idle(&state);
-			chiaki_controller_state_set_idle(&keyboard_state);
-		}
-	}
-	if((dpad_touch_shortcut1 || dpad_touch_shortcut2 || dpad_touch_shortcut3 || dpad_touch_shortcut4) && (!dpad_touch_shortcut1 || (state.buttons & dpad_touch_shortcut1)) && (!dpad_touch_shortcut2 || (state.buttons & dpad_touch_shortcut2)) && (!dpad_touch_shortcut3 || (state.buttons & dpad_touch_shortcut3)) && (!dpad_touch_shortcut4 || (state.buttons & dpad_touch_shortcut4)))
-	{
-		if(!dpad_regular_touch_switched)
-		{
-			dpad_regular_touch_switched = true;
-			dpad_regular = !dpad_regular;
-		}
-	}
-	else
-		dpad_regular_touch_switched = false;
-	if(dpad_touch_increment && !dpad_regular && (state.buttons & (CHIAKI_CONTROLLER_BUTTON_DPAD_DOWN | CHIAKI_CONTROLLER_BUTTON_DPAD_LEFT | CHIAKI_CONTROLLER_BUTTON_DPAD_RIGHT | CHIAKI_CONTROLLER_BUTTON_DPAD_UP)))
-	{
-		HandleDpadTouchEvent(&state);
+		HandleDpadTouchEvent(&state, dpad_timer_tick);
 	}
 	else
 	{

@@ -466,6 +466,36 @@ bool QmlBackend::prepareFrameForPresentation(ChiakiFfmpegFrame &frame, bool use_
         return frame_has_planes(frame.frame);
 
     const int format = frame.frame->format;
+#ifdef Q_OS_MACOS
+    // The renderer cannot import VideoToolbox surfaces directly. Mapping their
+    // software planes avoids a full CPU copy while preserving the upload path.
+    bool try_mapping = false;
+    {
+        QMutexLocker locker(&hw_transfer_state_mutex);
+        // Opt in while real-stream performance is evaluated. Pixel-correct
+        // mapping alone does not prove that retaining decoder surfaces helps.
+        try_mapping = qEnvironmentVariableIntValue("CHIAKI_VT_CPU_MAPPING") == 1
+            && format == AV_PIX_FMT_VIDEOTOOLBOX && !disable_zero_copy
+            && !videotoolbox_mapping_failed;
+    }
+    if (try_mapping) {
+        AVFrame *mapped = av_frame_alloc();
+        if (mapped && mapVideoToolboxFrameReadOnly(mapped, frame.frame)) {
+            av_frame_free(&frame.frame);
+            frame.frame = mapped;
+            QMutexLocker locker(&hw_transfer_state_mutex);
+            if (!logged_videotoolbox_mapping) {
+                logged_videotoolbox_mapping = true;
+                qCInfo(chiakiGui) << "Mapping VideoToolbox CPU planes for presentation (GPU upload retained)";
+            }
+            return true;
+        }
+        av_frame_free(&mapped);
+        QMutexLocker locker(&hw_transfer_state_mutex);
+        videotoolbox_mapping_failed = true;
+        qCInfo(chiakiGui) << "VideoToolbox CPU mapping unavailable; using frame transfer for this session";
+    }
+#endif
     {
         QMutexLocker locker(&hw_transfer_state_mutex);
         if (!logged_hw_transfer_formats.contains(format)) {
@@ -976,6 +1006,8 @@ void QmlBackend::createSession(const StreamSessionConnectInfo &connect_info)
         QMutexLocker locker(&hw_transfer_state_mutex);
         logged_hw_transfer_formats.clear();
         logged_hw_transfer_failures.clear();
+        videotoolbox_mapping_failed = false;
+        logged_videotoolbox_mapping = false;
     }
     QStringList availableDecoders = settings_qml->availableDecoders();
     if (!session_info.hw_decoder.isEmpty()

@@ -20,7 +20,13 @@ extern "C" {
 #include <libavutil/pixfmt.h>
 }
 
+#include "spatialshader.h"
+extern "C" {
+#include <libplacebo/dispatch.h>
+}
+
 #include <QByteArray>
+#include <QJsonArray>
 #include <QPointer>
 #include <QColor>
 #include <QDebug>
@@ -52,6 +58,7 @@ extern "C" {
 #include <QWaitCondition>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QVarLengthArray>
 #include <QtGlobal>
 #include <chrono>
 #include <condition_variable>
@@ -122,63 +129,30 @@ public:
         setAutoFillBackground(false);
 
         auto *outer = new QHBoxLayout(this);
-        outer->setContentsMargins(0, 0, 6, 0);
+        outer->setContentsMargins(8, 0, 8, 6);
         outer->setSpacing(0);
         outer->addStretch(1);
 
-        auto *panel = new QFrame(this);
-        panel->setObjectName(QStringLiteral("statsPanel"));
-        panel->setStyleSheet(QStringLiteral(
-            "#statsPanel {"
-            "  background: rgba(0, 0, 0, 140);"
-            "  border-radius: 10px;"
-            "}"
-            "QLabel { color: white; }"));
-        panel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Minimum);
+        statsLabel = new QLabel(this);
+        statsLabel->setObjectName(QStringLiteral("streamStatsLine"));
+        statsLabel->setStyleSheet(QStringLiteral("color: #c8c8c8; background: transparent;"));
+        statsLabel->setTextFormat(Qt::PlainText);
+        statsLabel->setTextInteractionFlags(Qt::NoTextInteraction);
+        statsLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        QFont statsFont;
+        statsFont.setPixelSize(11);
+        statsLabel->setFont(statsFont);
+        // The bottom edge sits inside the letterbox bar for a 16:9 stream on
+        // a 16:10 display. Keep a single unobtrusive line with no panel behind it.
+        outer->addWidget(statsLabel, 0, Qt::AlignRight | Qt::AlignBottom);
 
-        auto *panelLayout = new QVBoxLayout(panel);
-        panelLayout->setContentsMargins(14, 12, 14, 12);
-        panelLayout->setSpacing(8);
-
-        auto makeRow = [panelLayout](const QString &title, const QColor &valueColor, QFont titleFont, QFont valueFont, QLabel *&valueLabel) {
-            auto *row = new QWidget(panelLayout->parentWidget());
-            auto *rowLayout = new QHBoxLayout(row);
-            rowLayout->setContentsMargins(0, 0, 0, 0);
-            rowLayout->setSpacing(8);
-            auto *titleLabel = new QLabel(title, row);
-            titleLabel->setFont(titleFont);
-            titleLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            titleLabel->setMinimumWidth(110);
-            auto *value = new QLabel(row);
-            value->setFont(valueFont);
-            value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            value->setStyleSheet(QStringLiteral("color: %1;").arg(valueColor.name()));
-            value->setTextInteractionFlags(Qt::NoTextInteraction);
-            valueLabel = value;
-            rowLayout->addWidget(titleLabel);
-            rowLayout->addWidget(value, 1);
-            panelLayout->addWidget(row);
-            return row;
-        };
-
-        QFont titleFont;
-        titleFont.setPixelSize(15);
-        QFont valueFont;
-        valueFont.setPixelSize(18);
-        valueFont.setBold(true);
-
-        bitrateRow = makeRow(tr("Mbps"), QColor(QStringLiteral("#00a7ff")), titleFont, valueFont, bitrateValue);
-        queueRow = makeRow(tr("queue depth avg"), QColor(QStringLiteral("#90caf9")), titleFont, valueFont, queueDepthValue);
-        pendingRow = makeRow(tr("pending frame age"), QColor(QStringLiteral("#90caf9")), titleFont, valueFont, pendingAgeValue);
-        packetLossRow = makeRow(tr("packet loss"), QColor(QStringLiteral("#ef9a9a")), titleFont, valueFont, packetLossValue);
-        droppedFramesRow = makeRow(tr("dropped frames"), QColor(QStringLiteral("#ef9a9a")), titleFont, valueFont, droppedFramesValue);
-        lostFramesRow = makeRow(tr("lost frames"), QColor(QStringLiteral("#ef9a9a")), titleFont, valueFont, lostFramesValue);
-
-        outer->addWidget(panel, 0, Qt::AlignRight | Qt::AlignVCenter);
-
-        connect(owner, &QmlMainWindow::queueDepthAverageChanged, this, &StatsOverlayWidget::refresh);
-        connect(owner, &QmlMainWindow::pendingFrameAgeChanged, this, &StatsOverlayWidget::refresh);
-        connect(owner, &QmlMainWindow::droppedFramesChanged, this, &StatsOverlayWidget::refresh);
+        // Rendering updates counters every frame. Sample the HUD on the GUI
+        // thread instead of rebuilding a native label from those hot signals.
+        auto *refreshTimer = new QTimer(this);
+        refreshTimer->setInterval(250);
+        refreshTimer->setTimerType(Qt::PreciseTimer);
+        connect(refreshTimer, &QTimer::timeout, this, &StatsOverlayWidget::refresh);
+        refreshTimer->start();
         if (backend) {
             connect(backend, &QmlBackend::sessionChanged, this, [this](StreamSession *s) {
                 setSession(s);
@@ -198,8 +172,6 @@ public:
             if (!isVisible())
                 show();
             updateTransientParent();
-            if (owner)
-                owner->requestActivate();
         } else {
             if (QWindow *overlay_window = windowHandle())
                 overlay_window->setTransientParent(nullptr);
@@ -214,6 +186,7 @@ public:
         const QRect g = owner->geometry();
         if (geometry() != g)
             setGeometry(g);
+        updateLabelText();
     }
 
     void updateTransientParent()
@@ -231,65 +204,64 @@ public:
         if (current_session)
             QObject::disconnect(current_session, nullptr, this, nullptr);
         current_session = session;
-        if (current_session) {
-            connect(current_session, &StreamSession::MeasuredBitrateChanged, this, &StatsOverlayWidget::refresh);
-            connect(current_session, &StreamSession::AveragePacketLossChanged, this, &StatsOverlayWidget::refresh);
-            connect(current_session, &StreamSession::FramesLostChanged, this, &StatsOverlayWidget::refresh);
-            connect(current_session, &StreamSession::ConnectedChanged, this, &StatsOverlayWidget::refresh);
-        }
     }
 
     void refresh()
     {
-        StreamSession *session = current_session;
-        const bool hasSession = session != nullptr;
-
-        bitrateRow->setVisible(hasSession);
-        if (hasSession)
-            bitrateValue->setText(QString::number(session->GetMeasuredBitrate(), 'f', 1));
-        else
-            bitrateValue->clear();
-
-        queueRow->setVisible(true);
-        queueDepthValue->setText(QString::number(owner ? owner->queueDepthAverage() : 0.0, 'f', 1));
-        pendingRow->setVisible(true);
-        pendingAgeValue->setText(tr("%1 ms").arg((owner ? owner->pendingFrameAge() : 0.0) * 1000.0, 0, 'f', 0));
-
-        packetLossRow->setVisible(hasSession);
-        if (hasSession) {
-            const double packetLoss = session->GetAveragePacketLoss();
-            packetLossValue->setText(QStringLiteral("%1%").arg((packetLoss * 100.0), 0, 'f', 1));
+        const qint64 now_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
+        if (last_refresh_us > 0 && now_us - last_refresh_us < 250000)
+            return;
+        last_refresh_us = now_us;
+        const auto metricText = [](double value, int precision) {
+            return value >= 0.0 ? QString::number(value, 'f', precision) : QStringLiteral("—");
+        };
+        if (!current_session) {
+            statsText.clear();
+        } else if (owner && owner->directFrameMappingActive()) {
+            statsText = tr("Video %1 Mbps · Target %2 Mbps · Ready %3 fps · Local wait %4 ms · Local input %5 ms · Loss %6% · Dropped %7 · Lost %8")
+                .arg(metricText(current_session->GetReceivedVideoMbps(), 1))
+                .arg(metricText(current_session->GetTargetVideoMbps(), 1))
+                .arg(metricText(owner->frameArrivalRate(), 1))
+                .arg(metricText(owner->localFrameWaitMs(), 2))
+                .arg(metricText(current_session->GetInputSubmitMs(), 2))
+                .arg(current_session->GetPacketLoss60s() * 100.0, 0, 'f', 1)
+                .arg(owner->droppedFrames60s())
+                .arg(current_session->GetFramesLost60s());
         } else {
-            packetLossValue->clear();
+            statsText = tr("Video %1 Mbps · Target %2 Mbps · Queue %3 · Pending %4 ms · Local input %5 ms · Loss %6% · Dropped %7 · Lost %8")
+                .arg(metricText(current_session->GetReceivedVideoMbps(), 1))
+                .arg(metricText(current_session->GetTargetVideoMbps(), 1))
+                .arg(owner ? owner->queueDepthAverage() : 0.0, 0, 'f', 1)
+                .arg((owner ? owner->pendingFrameAge() : 0.0) * 1000.0, 0, 'f', 0)
+                .arg(metricText(current_session->GetInputSubmitMs(), 2))
+                .arg(current_session->GetPacketLoss60s() * 100.0, 0, 'f', 1)
+                .arg(owner ? owner->droppedFrames60s() : 0)
+                .arg(current_session->GetFramesLost60s());
         }
+        if (current_session) {
+            const double content_fps = owner ? owner->presentedFrameRate() : -1.0;
+            statsText += QStringLiteral(" · %1%2 FPS")
+                .arg(content_fps >= 0 ? QStringLiteral("≈") : QString())
+                .arg(metricText(content_fps, 1));
+        }
+        updateLabelText();
+    }
 
-        const int droppedFrames = owner ? owner->droppedFrames() : 0;
-        droppedFramesValue->setText(QString::number(droppedFrames));
-        droppedFramesRow->setVisible(droppedFrames > 0);
-
-        lostFramesRow->setVisible(hasSession);
-        if (hasSession)
-            lostFramesValue->setText(QString::number(session->GetFramesLost()));
-        else
-            lostFramesValue->clear();
+    void updateLabelText()
+    {
+        const int availableWidth = qMax(0, (owner ? owner->width() : width()) - 16);
+        const auto metrics = statsLabel->fontMetrics();
+        statsLabel->setFixedWidth(qMin(availableWidth, metrics.horizontalAdvance(statsText)));
+        statsLabel->setText(metrics.elidedText(statsText, Qt::ElideLeft, availableWidth));
     }
 
 private:
     QPointer<QmlMainWindow> owner;
     QPointer<QmlBackend> backend;
     QPointer<StreamSession> current_session;
-    QWidget *bitrateRow = nullptr;
-    QWidget *queueRow = nullptr;
-    QWidget *pendingRow = nullptr;
-    QWidget *packetLossRow = nullptr;
-    QWidget *droppedFramesRow = nullptr;
-    QWidget *lostFramesRow = nullptr;
-    QLabel *bitrateValue = nullptr;
-    QLabel *queueDepthValue = nullptr;
-    QLabel *pendingAgeValue = nullptr;
-    QLabel *packetLossValue = nullptr;
-    QLabel *droppedFramesValue = nullptr;
-    QLabel *lostFramesValue = nullptr;
+    QLabel *statsLabel = nullptr;
+    QString statsText;
+    qint64 last_refresh_us = 0;
 };
 
 class DeferredPresentPacerThread final : public QThread
@@ -486,6 +458,8 @@ private:
 struct DeferredSwapTask
 {
     qint64 submit_request_us = 0;
+    bool video_frame = false;
+    VideoContentMetrics::Presentation content;
     int queue_depth_at_submit = 0;
     int depth_limit = 0;
     bool pending_frame_waiting = false;
@@ -551,7 +525,8 @@ protected:
                     cond.wait(&mutex);
                 if (stopping)
                     break;
-                task = pending_task;
+                task = std::move(pending_task);
+                pending_task = {};
                 has_pending_task = false;
                 active = true;
             }
@@ -563,7 +538,9 @@ protected:
                                                task.pending_frame_waiting,
                                                task.pending_overflow_waiting,
                                                task.present_interval_us,
-                                               task.present_submit_interval_us);
+                                               task.present_submit_interval_us,
+                                               task.video_frame,
+                                               task.content);
             }
 
             {
@@ -1137,68 +1114,35 @@ static bool shouldUseRefreshPacedBuffering(bool stream_active, int schedule_fram
 
 static void logLatencyStats(const char *label, qint64 delta_us)
 {
-    if (!chiakiGui().isDebugEnabled())
-        return;
-    if (!label)
+    if (!detailedVerboseTelemetryEnabled() || !chiakiGui().isDebugEnabled())
         return;
 
+    struct Stats {
+        qint64 last_log_us = 0;
+        qint64 min_us = 0;
+        qint64 max_us = 0;
+        qint64 sum_us = 0;
+        int samples = 0;
+    };
     static QMutex stats_mutex;
+    static QHash<QByteArray, Stats> by_phase;
     QMutexLocker locker(&stats_mutex);
-
-    static qint64 last_log_us_schedule_to_render = 0;
-    static qint64 min_us_schedule_to_render = 0;
-    static qint64 max_us_schedule_to_render = 0;
-    static qint64 sum_us_schedule_to_render = 0;
-    static int samples_schedule_to_render = 0;
-
-    static qint64 last_log_us_render_to_swap = 0;
-    static qint64 min_us_render_to_swap = 0;
-    static qint64 max_us_render_to_swap = 0;
-    static qint64 sum_us_render_to_swap = 0;
-    static int samples_render_to_swap = 0;
-
-    qint64 *last_log_us = nullptr;
-    qint64 *min_us = nullptr;
-    qint64 *max_us = nullptr;
-    qint64 *sum_us = nullptr;
-    int *samples = nullptr;
-
-    if (qstrcmp(label, "schedule_to_render") == 0) {
-        last_log_us = &last_log_us_schedule_to_render;
-        min_us = &min_us_schedule_to_render;
-        max_us = &max_us_schedule_to_render;
-        sum_us = &sum_us_schedule_to_render;
-        samples = &samples_schedule_to_render;
-    } else {
-        last_log_us = &last_log_us_render_to_swap;
-        min_us = &min_us_render_to_swap;
-        max_us = &max_us_render_to_swap;
-        sum_us = &sum_us_render_to_swap;
-        samples = &samples_render_to_swap;
-    }
-
-    const qint64 now_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
-    if (*min_us == 0 || delta_us < *min_us)
-        *min_us = delta_us;
-    if (delta_us > *max_us)
-        *max_us = delta_us;
-    *sum_us += delta_us;
-    (*samples)++;
-
-    if (*last_log_us == 0)
-        *last_log_us = now_us;
-    else if (now_us - *last_log_us >= 1000000 && *samples > 0) {
+    auto &stats = by_phase[label];
+    const auto now_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
+    stats.min_us = stats.samples ? qMin(stats.min_us, delta_us) : delta_us;
+    stats.max_us = qMax(stats.max_us, delta_us);
+    stats.sum_us += delta_us;
+    ++stats.samples;
+    if (!stats.last_log_us)
+        stats.last_log_us = now_us;
+    else if (now_us - stats.last_log_us >= 1000000) {
         CHIAKI_NOISY_DEBUG().nospace()
             << "[latency] " << label
-            << " min_us=" << *min_us
-            << " max_us=" << *max_us
-            << " avg_us=" << (*sum_us / *samples)
-            << " samples=" << *samples;
-        *last_log_us = now_us;
-        *min_us = 0;
-        *max_us = 0;
-        *sum_us = 0;
-        *samples = 0;
+            << " min_us=" << stats.min_us
+            << " max_us=" << stats.max_us
+            << " avg_us=" << stats.sum_us / stats.samples
+            << " samples=" << stats.samples;
+        stats = Stats{now_us};
     }
 }
 
@@ -2550,7 +2494,10 @@ QmlMainWindow::QmlMainWindow(const StreamSessionConnectInfo &connect_info)
     else if (connect_info.stretch)
         setVideoMode(VideoMode::Stretch);
 
-    connect(session, &StreamSession::SessionQuit, qGuiApp, &QGuiApplication::quit);
+    connect(session, &StreamSession::SessionQuit, qGuiApp, [s = session]() {
+                if (!s->property("runtimeReconnect").toBool())
+                    QGuiApplication::quit();
+            });
 }
 
 QmlMainWindow::~QmlMainWindow()
@@ -2736,6 +2683,7 @@ int QmlMainWindow::droppedFrames() const
 void QmlMainWindow::increaseDroppedFrames()
 {
     dropped_frames_current.fetchAndAddRelaxed(1);
+    dropped_frames_total.fetchAndAddRelaxed(1);
 }
 
 bool QmlMainWindow::keepVideo() const
@@ -2871,6 +2819,10 @@ QmlMainWindow::VideoPreset QmlMainWindow::videoPreset() const
 void QmlMainWindow::setVideoPreset(VideoPreset preset)
 {
     video_preset = preset;
+    {
+        QMutexLocker locker(&presentation_metrics_mutex);
+        presentation_metrics.reset();
+    }
     schedule_frame_mixer_active.storeRelaxed(configuredFrameMixerEnabledForScheduling() ? 1 : 0);
     emit videoPresetChanged();
 }
@@ -3016,6 +2968,8 @@ void QmlMainWindow::presentFrame(ChiakiFfmpegFrame frame, int32_t frames_lost, q
     }
 
     dropped_frames_current.fetchAndAddRelaxed(frames_lost);
+    if (frames_lost > 0)
+        dropped_frames_total.fetchAndAddRelaxed(static_cast<quint64>(frames_lost));
 
     if (!frame.frame)
         return;
@@ -3026,8 +2980,18 @@ void QmlMainWindow::presentFrame(ChiakiFfmpegFrame frame, int32_t frames_lost, q
             if (direct_pending_frame) {
                 av_frame_free(&direct_pending_frame);
                 dropped_frames_current.fetchAndAddRelaxed(1);
+                if (direct_pending_ready_us > 0) {
+                    dropped_frames_total.fetchAndAddRelaxed(1);
+                    ++direct_presentation_stats.overwritten_frames;
+                }
             }
             direct_pending_frame = frame.frame;
+            // The backend stamps delivery after CPU preparation and before
+            // posting to the GUI. Warmup/replayed frames have no such stamp.
+            direct_pending_ready_us = decoder_delivery_us > 0 && decoder_delivery_us <= present_entry_us
+                ? decoder_delivery_us : 0;
+            if (direct_pending_ready_us > 0)
+                direct_frame_metrics.recordArrival(direct_pending_ready_us);
         }
         if (!startup_warmup_frame_active)
             startup_first_real_frame_queued_pending_visibility.storeRelease(1);
@@ -3567,6 +3531,35 @@ double QmlMainWindow::pendingFrameAge() const
     QMutexLocker locker(&pending_frame_age_mutex);
     return pending_frame_age;
 }
+
+void QmlMainWindow::setFrameDrivenPresentationEnabled(bool enabled)
+{
+    if (frame_driven_presentation.fetchAndStoreOrdered(enabled) != int(enabled))
+        present_pacing_reset_pending.storeRelease(1);
+}
+
+QmlMainWindow::DirectPresentationStats QmlMainWindow::directPresentationStats() const
+{
+    QMutexLocker locker(&direct_frame_mutex);
+    return direct_presentation_stats;
+}
+
+void QmlMainWindow::recordVideoPresentation(qint64 now_us, const VideoContentMetrics::Presentation &content)
+{
+    if (!stream_session_active.loadAcquire() || !loading_transition_complete.loadAcquire())
+        return;
+    QMutexLocker locker(&presentation_metrics_mutex);
+    presentation_metrics.record(content, now_us, false);
+}
+
+double QmlMainWindow::presentedFrameRate() const
+{
+    if (schedule_frame_mixer_active.loadAcquire() != 0)
+        return -1.0;
+    QMutexLocker locker(&presentation_metrics_mutex);
+    return presentation_metrics.estimate(static_cast<qint64>(chiaki_time_now_monotonic_us())).fps;
+}
+
 
 QString QmlMainWindow::describePlaceboDiscardReason(qint64 now_us) const
 {
@@ -4834,7 +4827,10 @@ void QmlMainWindow::doneOpenGLContextCurrent()
 
 void QmlMainWindow::init(Settings *settings, bool exit_app_on_stream_exit)
 {
+    setTitle(QGuiApplication::applicationDisplayName());
+    display_shadow_boost.storeRelaxed(settings->GetDisplayShadowBoost());
     bypass_frame_queue = settings->GetDirectFrameMapping();
+    setSpatialStaticOffsetsEnabled(settings->GetSpatialStaticOffsets());
     render_backend = settings->GetRenderBackend();
     setSurfaceType(render_backend == RenderBackend::Vulkan ? QWindow::VulkanSurface : QWindow::OpenGLSurface);
     qparams = {};
@@ -5162,6 +5158,10 @@ renderer_backend_ready:
         const bool preserve_startup_warmup = s && startup_warmup_preserve_next_session_change;
         startup_warmup_preserve_next_session_change = false;
         session = s;
+        dropped_frames_total.storeRelaxed(0);
+        dropped_frames_60s.reset();
+        recent_dropped_frames = 0;
+        emit streamMetricsChanged();
         stream_session_active.storeRelease(s ? 1 : 0);
         startup_video_visible_generation.fetchAndAddRelaxed(1);
         grab_input = 0;
@@ -5172,10 +5172,20 @@ renderer_backend_ready:
         // queue reset below waits only for a render that is drawing queued frames.
         if (!s)
             drainRenderThread();
+        {
+            QMutexLocker locker(&direct_frame_mutex);
+            direct_frame_metrics.reset();
+            direct_presentation_stats = {};
+        }
+        {
+            QMutexLocker locker(&presentation_metrics_mutex);
+            presentation_metrics.reset();
+        }
         if (!preserve_startup_warmup) {
             {
                 QMutexLocker locker(&direct_frame_mutex);
                 av_frame_free(&direct_pending_frame);
+                direct_pending_ready_us = 0;
                 direct_frame_reset.storeRelease(1);
             }
             {
@@ -5249,7 +5259,10 @@ renderer_backend_ready:
         }
         if(session && exit_app_on_stream_exit)
         {
-            connect(session, &StreamSession::SessionQuit, qGuiApp, &QGuiApplication::quit);
+            connect(session, &StreamSession::SessionQuit, qGuiApp, [s = session]() {
+                if (!s->property("runtimeReconnect").toBool())
+                    QGuiApplication::quit();
+            });
         }
         if(!session)
         {
@@ -5310,6 +5323,16 @@ renderer_backend_ready:
     } else {
         QMetaObject::invokeMethod(quick_render, &QQuickRenderControl::initialize);
     }
+
+    auto *stream_metrics_timer = new QTimer(this);
+    stream_metrics_timer->setInterval(250);
+    connect(stream_metrics_timer, &QTimer::timeout, this, [this]() {
+        const auto now_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
+        dropped_frames_60s.recordTotal(now_us, droppedFramesTotal());
+        recent_dropped_frames = dropped_frames_60s.sum(now_us);
+        emit streamMetricsChanged();
+    });
+    stream_metrics_timer->start();
 
     QTimer *dropped_frames_timer = new QTimer(this);
     dropped_frames_timer->setInterval(1000);
@@ -5697,12 +5720,16 @@ bool QmlMainWindow::enqueueDeferredSwap(qint64 submit_begin_us,
                                         bool pending_frame_waiting,
                                         bool pending_overflow_waiting,
                                         qint64 present_interval_us,
-                                        qint64 present_submit_interval_us)
+                                        qint64 present_submit_interval_us,
+                                        bool video_frame,
+                                        const VideoContentMetrics::Presentation &content)
 {
     if (!vulkan_deferred_swap_enabled || !deferred_swap_thread || render_backend != RenderBackend::Vulkan || !placebo_swapchain)
         return false;
     DeferredSwapTask task;
     task.submit_request_us = submit_begin_us;
+    task.video_frame = video_frame;
+    task.content = content;
     task.queue_depth_at_submit = queue_depth_at_submit;
     task.depth_limit = depth_limit;
     task.pending_frame_waiting = pending_frame_waiting;
@@ -5722,7 +5749,9 @@ void QmlMainWindow::processDeferredSwapTask(qint64 submit_begin_us,
                                             bool pending_frame_waiting,
                                             bool pending_overflow_waiting,
                                             qint64 present_interval_us,
-                                            qint64 present_submit_interval_us)
+                                            qint64 present_submit_interval_us,
+                                            bool video_frame,
+                                            const VideoContentMetrics::Presentation &content)
 {
     auto snapshot_render_schedule_state = [this]() {
         QMutexLocker locker(&render_schedule_mutex);
@@ -5751,6 +5780,7 @@ void QmlMainWindow::processDeferredSwapTask(qint64 submit_begin_us,
             logLatencyStats("submit_pacing_wait", pace_end_us - pace_begin_us);
     }
 
+    qint64 completed_video_us = -1;
     const qint64 submit_call_begin_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
     {
         QMutexLocker locker(&placebo_swapchain_mutex);
@@ -5799,6 +5829,8 @@ void QmlMainWindow::processDeferredSwapTask(qint64 submit_begin_us,
             pl_swapchain_swap_buffers(placebo_swapchain);
 
             const qint64 swap_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
+            if (video_frame)
+                completed_video_us = swap_us;
             logSwapInterval(swap_us);
             this->last_swap_return_us.storeRelease(swap_us);
             this->last_present_complete_us.storeRelease(swap_us);
@@ -5824,6 +5856,9 @@ void QmlMainWindow::processDeferredSwapTask(qint64 submit_begin_us,
             }
         }
     }
+    // Pixel comparison never holds the GPU/swapchain lock.
+    if (completed_video_us >= 0)
+        recordVideoPresentation(completed_video_us, content);
 }
 
 void QmlMainWindow::finalizeDeferredPresentIfIdle()
@@ -5870,6 +5905,10 @@ void QmlMainWindow::drainDeferredSwaps()
 void QmlMainWindow::updatePlacebo()
 {
     renderparams_changed = true;
+    {
+        QMutexLocker locker(&presentation_metrics_mutex);
+        presentation_metrics.reset();
+    }
     schedule_frame_mixer_active.storeRelaxed(configuredFrameMixerEnabledForScheduling() ? 1 : 0);
 }
 
@@ -6452,6 +6491,11 @@ void QmlMainWindow::handleVulkanRendererFallback(const QString &title, const QSt
 
 void QmlMainWindow::render()
 {
+    VideoContentMetrics::Presentation content;
+    {
+        QMutexLocker locker(&presentation_metrics_mutex);
+        content.generation = presentation_metrics.generation();
+    }
     Q_ASSERT(QThread::currentThread() == render_thread);
     if (vulkan_device_lost.loadAcquire() != 0) {
         QMutexLocker locker(&render_schedule_mutex);
@@ -6782,12 +6826,19 @@ void QmlMainWindow::render()
     const struct pl_frame *direct_frames[] = { &direct_render_frame };
     // pl_frame_mix timestamps are float before libplacebo API 387 and double from it
     const std::remove_cv_t<std::remove_pointer_t<decltype(pl_frame_mix::timestamps)>> direct_timestamps[] = { 0 };
+    qint64 direct_ready_us = 0;
     if (bypass_frame_queue) {
         AVFrame *incoming = nullptr;
         bool reset_direct_frame = false;
         {
             QMutexLocker locker(&direct_frame_mutex);
             std::swap(incoming, direct_pending_frame);
+            if (incoming && direct_pending_ready_us > 0) {
+                direct_ready_us = direct_pending_ready_us;
+                direct_frame_metrics.recordConsumption(direct_pending_ready_us,
+                    static_cast<qint64>(chiaki_time_now_monotonic_us()));
+            }
+            direct_pending_ready_us = 0;
             reset_direct_frame = direct_frame_reset.fetchAndStoreRelaxed(0) != 0;
         }
         if (reset_direct_frame) {
@@ -6801,6 +6852,7 @@ void QmlMainWindow::render()
             avparams.frame = incoming;
             avparams.tex = placebo_tex.data();
             if (!pl_map_avframe_ex(placeboGpu(), &direct_frame, &avparams)) {
+                direct_ready_us = 0;
                 qCWarning(chiakiGui) << "Failed to map direct video frame";
                 pl_unmap_avframe(placeboGpu(), &direct_frame);
                 direct_frame = {};
@@ -7066,8 +7118,13 @@ void QmlMainWindow::render()
     const qint64 render_entry_us_local = last_render_entry_us.loadAcquire();
     if (render_entry_us_local > 0 && render_to_start_frame_us >= render_entry_us_local)
         logLatencyStats("render_to_start_frame", render_to_start_frame_us - render_entry_us_local);
-    // Submit immediately and let the swapchain / render path enforce pacing.
-    auto close_started_frame = [this, timer_owned_playback, present_interval_us, start_frame_us, depth_limit, pending_frame_waiting, pending_overflow_waiting, snapshotQueueDepth, snapshotRenderScheduleState, present_submit_interval_s](bool present) -> bool {
+    // With immediate Vulkan presentation, a newly arrived video frame already
+    // provides a render wakeup. Sleeping here can let the next frame overwrite
+    // the one waiting in the direct slot.
+    const bool frame_driven = direct_ready_us > 0 && stream_active
+        && render_backend == RenderBackend::Vulkan && !present_vsync_enabled
+        && !vulkan_deferred_swap_enabled && frameDrivenPresentationEnabled();
+    auto close_started_frame = [this, timer_owned_playback, present_interval_us, start_frame_us, depth_limit, pending_frame_waiting, pending_overflow_waiting, snapshotQueueDepth, snapshotRenderScheduleState, present_submit_interval_s, direct_ready_us, frame_driven, start_frame_begin_us, &content](bool present) -> bool {
         const qint64 submit_ready_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
         const int queue_depth_now = snapshotQueueDepth();
         if (detailedVerboseTelemetryEnabled()) {
@@ -7117,13 +7174,21 @@ void QmlMainWindow::render()
             vulkan_deferred_swap_enabled &&
             deferred_swap_thread &&
             deferred_present_in_flight.loadAcquire() == 0;
+        qint64 pacing_us = 0;
         if (!use_deferred_swap) {
             if (present) {
-                const double pace_multiplier = pending_overflow_waiting
-                    ? 0.80
-                    : (present_backpressure_active.loadAcquire() != 0 ? 0.90 : 1.0);
-                const double paced_interval_s = present_submit_interval_s * pace_multiplier;
-                throttleFramePresentation(paced_interval_s);
+                if (!frame_driven) {
+                    const double pace_multiplier = pending_overflow_waiting
+                        ? 0.80
+                        : (present_backpressure_active.loadAcquire() != 0 ? 0.90 : 1.0);
+                    const auto pace_begin_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
+                    throttleFramePresentation(present_submit_interval_s * pace_multiplier);
+                    pacing_us = static_cast<qint64>(chiaki_time_now_monotonic_us()) - pace_begin_us;
+                    logLatencyStats("submit_pacing_wait", pacing_us);
+                } else {
+                    // Let the next paced redraw establish its own phase.
+                    next_frame_target_us = 0;
+                }
             }
             else
                 throttleFramePresentation(0.0);
@@ -7137,7 +7202,9 @@ void QmlMainWindow::render()
                                                             pending_frame_waiting,
                                                             pending_overflow_waiting,
                                                             present_interval_us,
-                                                            static_cast<qint64>(qMax(1.0, present_submit_interval_s * 1000000.0) + 0.5));
+                                                            static_cast<qint64>(qMax(1.0, present_submit_interval_s * 1000000.0) + 0.5),
+                                                            frame_mix.num_frames > 0,
+                                                            content);
             if (async_enqueued) {
                 async_present_completion = true;
                 present_complete_us = submit_ready_us;
@@ -7146,11 +7213,13 @@ void QmlMainWindow::render()
         if (!async_present_completion) {
             const qint64 submit_begin_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
             qint64 submit_us = submit_begin_us;
+            bool submitted = false;
             {
                 QMutexLocker locker(&placebo_swapchain_mutex);
                 if (!pl_swapchain_submit_frame(placebo_swapchain))
                     qCWarning(chiakiGui) << "Failed to submit Placebo frame!";
                 else {
+                    submitted = true;
                     confirmVulkanStartup();
                     submit_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
             logLatencyStats("pl_swapchain_submit_frame", submit_us - submit_begin_us);
@@ -7208,14 +7277,46 @@ void QmlMainWindow::render()
             }
             }
             if (present && !async_present_completion) {
+                const bool overlap_content = submitted && frame_driven && content.frame && overlapsContentSampling();
+                qint64 signature_overlap_us = 0;
+                if (overlap_content) {
+                    const auto begin_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
+                    {
+                        QMutexLocker locker(&presentation_metrics_mutex);
+                        presentation_metrics.prepare(content);
+                    }
+                    signature_overlap_us = static_cast<qint64>(chiaki_time_now_monotonic_us()) - begin_us;
+                }
                 const qint64 present_swap_begin_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
                 if (present_swap_begin_us >= submit_us)
                     logLatencyStats("submit_to_swap", present_swap_begin_us - submit_us);
+                qint64 swap_lock_us;
                 {
                     QMutexLocker locker(&placebo_swapchain_mutex);
+                    swap_lock_us = static_cast<qint64>(chiaki_time_now_monotonic_us()) - present_swap_begin_us;
                     pl_swapchain_swap_buffers(placebo_swapchain);
                 }
                 const qint64 swap_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
+                if (submitted && frame_mix.num_frames > 0)
+                    recordVideoPresentation(swap_us, content);
+                if (submitted && direct_ready_us > 0) {
+                    const auto done_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
+                    QMutexLocker locker(&direct_frame_mutex);
+                    ++direct_presentation_stats.presented_frames;
+                    if (frame_driven)
+                        ++direct_presentation_stats.frame_driven_frames;
+                    if (overlap_content)
+                        ++direct_presentation_stats.overlapped_frames;
+                    direct_presentation_stats.pacing_us += pacing_us;
+                    direct_presentation_stats.submit_us += submit_us - submit_begin_us;
+                    direct_presentation_stats.swap_us += swap_us - present_swap_begin_us;
+                    direct_presentation_stats.swap_lock_us += swap_lock_us;
+                    direct_presentation_stats.acquire_us += start_frame_us - start_frame_begin_us;
+                    direct_presentation_stats.signature_overlap_us += signature_overlap_us;
+                    direct_presentation_stats.ready_to_submit_us += submit_us - direct_ready_us;
+                    direct_presentation_stats.ready_to_swap_return_us += swap_us - direct_ready_us;
+                    direct_presentation_stats.ready_to_done_us += done_us - direct_ready_us;
+                }
                 logSwapInterval(swap_us);
                 this->last_swap_return_us.storeRelease(swap_us);
                 present_complete_us = swap_us;
@@ -7539,10 +7640,15 @@ void QmlMainWindow::render()
                                                fsr_hook, fsrcnnx_hook_8, fsrcnnx_hook_16);
         }
     }
-    const struct pl_hook *active_hooks[] = {fsrcnnx_hook};
+    QVarLengthArray<const struct pl_hook *, 4> active_hooks;
     if (fsrcnnx_hook) {
-        params.hooks = active_hooks;
-        params.num_hooks = 1;
+        if (params.num_hooks > 0)
+            active_hooks.append(params.hooks, params.num_hooks);
+        active_hooks.append(fsrcnnx_hook);
+        params.hooks = active_hooks.constData();
+        params.num_hooks = active_hooks.size();
+    }
+    if (fsrcnnx_hook) {
         switch (video_preset) {
         case VideoPreset::HighQualitySpatial:
             if (fsrcnnx_hook == fsr_hook)
@@ -7608,6 +7714,11 @@ void QmlMainWindow::render()
         startup_video_visible_pending.loadAcquire() == 0) {
         startup_video_visible_pending.storeRelease(1);
     }
+
+    // A multi-source blend has no single source pixel image to compare. Leave
+    // its candidate unavailable instead of reporting transport or swap cadence.
+    if (content_timed && frame_mix.num_frames == 1 && frame_mix.frames[0]->user_data)
+        content.frame = VideoContentMetrics::retain(pl_get_mapped_avframe(frame_mix.frames[0]));
 
     const qint64 render_call_begin_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
     if (render_entry_us_local > 0 && render_call_begin_us >= render_entry_us_local)

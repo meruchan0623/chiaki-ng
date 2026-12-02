@@ -327,7 +327,7 @@ Item {
                             baseline: parent.baseline
                             rightMargin: 5
                         }
-                        text: parent.visible ? Chiaki.session.measuredBitrate.toFixed(1) : ""
+                        text: parent.visible ? (Chiaki.session.receivedVideoMbps >= 0 ? Chiaki.session.receivedVideoMbps.toFixed(1) : "—") : ""
                         color: Material.accent
                         font.bold: true
                         font.pixelSize: 28
@@ -417,7 +417,7 @@ Item {
                             baseline: parent.baseline
                             rightMargin: 5
                         }
-                        text: parent.visible ? Chiaki.window.droppedFrames : ""
+                        text: parent.visible ? Chiaki.window.droppedFrames60s : ""
                         color: "#ef9a9a"
                         font.bold: true
                         font.pixelSize: 18
@@ -768,7 +768,7 @@ Item {
                         baseline: parent.baseline
                         rightMargin: 5
                     }
-                        text: visible && Chiaki.session ? Chiaki.session.measuredBitrate.toFixed(1) : ""
+                        text: visible && Chiaki.session ? (Chiaki.session.receivedVideoMbps >= 0 ? Chiaki.session.receivedVideoMbps.toFixed(1) : "—") : ""
                     color: Material.accent
                     font.bold: true
                     font.pixelSize: 28
@@ -822,7 +822,7 @@ Item {
                         Layout.leftMargin: droppedFramesLabel.width + 6
                         text: qsTr("dropped frames")
                         font.pixelSize: 15
-                        opacity: parent.visible && Chiaki.window.droppedFrames ? 1.0 : 0.0
+                        opacity: parent.visible && Chiaki.window.droppedFrames60s ? 1.0 : 0.0
                         visible: opacity
 
                         Behavior on opacity { NumberAnimation { duration: 250 } }
@@ -834,7 +834,7 @@ Item {
                                 baseline: parent.baseline
                                 rightMargin: 5
                             }
-                            text: visible ? Chiaki.window.droppedFrames : ""
+                            text: visible ? Chiaki.window.droppedFrames60s : ""
                             color: "#ef9a9a" // Material.Red
                             font.bold: true
                             font.pixelSize: 18

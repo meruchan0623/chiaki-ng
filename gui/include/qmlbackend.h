@@ -315,6 +315,8 @@ private:
     QMutex hw_transfer_state_mutex;
     QSet<int> logged_hw_transfer_formats;
     QSet<int> logged_hw_transfer_failures;
+    bool videotoolbox_mapping_failed = false;
+    bool logged_videotoolbox_mapping = false;
     QAtomicInteger<int> pending_recovered_frame = 0;
     Controller *controller_mapping_controller = {};
     QMap<QString, QStringList> controller_guids_to_update = {};

@@ -2,6 +2,8 @@
 
 #include "streamsession.h"
 #include "settings.h"
+#include "streammetrics.h"
+#include "videocontentmetrics.h"
 
 #include <QMutex>
 #include <QAtomicInteger>
@@ -58,6 +60,8 @@ class QmlMainWindow : public QWindow
     Q_OBJECT
     Q_PROPERTY(bool hasVideo READ hasVideo NOTIFY hasVideoChanged)
     Q_PROPERTY(int droppedFrames READ droppedFrames NOTIFY droppedFramesChanged)
+    Q_PROPERTY(quint64 droppedFrames60s READ droppedFrames60s NOTIFY streamMetricsChanged)
+    Q_PROPERTY(quint64 droppedFramesTotal READ droppedFramesTotal NOTIFY streamMetricsChanged)
     Q_PROPERTY(bool keepVideo READ keepVideo WRITE setKeepVideo NOTIFY keepVideoChanged)
     Q_PROPERTY(bool loadingTransitionComplete READ loadingTransitionComplete NOTIFY loadingTransitionCompleteChanged)
     Q_PROPERTY(VideoMode videoMode READ videoMode WRITE setVideoMode NOTIFY videoModeChanged)
@@ -67,6 +71,10 @@ class QmlMainWindow : public QWindow
     Q_PROPERTY(int runtimeRendererBackend READ runtimeRendererBackend CONSTANT)
     Q_PROPERTY(double queueDepthAverage READ queueDepthAverage NOTIFY queueDepthAverageChanged)
     Q_PROPERTY(double pendingFrameAge READ pendingFrameAge NOTIFY pendingFrameAgeChanged)
+    Q_PROPERTY(bool directFrameMappingActive READ directFrameMappingActive CONSTANT)
+    Q_PROPERTY(int pendingVideoFrames READ pendingVideoFrames NOTIFY streamMetricsChanged)
+    Q_PROPERTY(double localFrameWaitMs READ localFrameWaitMs NOTIFY streamMetricsChanged)
+    Q_PROPERTY(double frameArrivalRate READ frameArrivalRate NOTIFY streamMetricsChanged)
 
 public:
     enum class UpdateRequestReason {
@@ -110,6 +118,8 @@ public:
 
     bool hasVideo() const;
     int droppedFrames() const;
+    quint64 droppedFrames60s() const { return recent_dropped_frames; }
+    quint64 droppedFramesTotal() const { return dropped_frames_total.loadRelaxed(); }
     void increaseDroppedFrames();
 
     bool directStream() const;
@@ -127,6 +137,31 @@ public:
 
     double queueDepthAverage() const;
     double pendingFrameAge() const;
+    bool directFrameMappingActive() const { return bypass_frame_queue; }
+    bool frameDrivenPresentationEnabled() const { return frame_driven_presentation.loadAcquire() != 0; }
+    void setFrameDrivenPresentationEnabled(bool enabled);
+    bool overlapsContentSampling() const { return overlap_content_sampling.loadAcquire() != 0; }
+    void setOverlapContentSampling(bool enabled) { overlap_content_sampling.storeRelease(enabled); }
+    struct DirectPresentationStats {
+        quint64 overwritten_frames = 0;
+        quint64 presented_frames = 0;
+        quint64 frame_driven_frames = 0;
+        quint64 pacing_us = 0;
+        quint64 submit_us = 0;
+        quint64 swap_us = 0;
+        quint64 swap_lock_us = 0;
+        quint64 acquire_us = 0;
+        quint64 signature_overlap_us = 0;
+        quint64 ready_to_submit_us = 0;
+        quint64 ready_to_swap_return_us = 0;
+        quint64 ready_to_done_us = 0;
+        quint64 overlapped_frames = 0;
+    };
+    DirectPresentationStats directPresentationStats() const;
+    int pendingVideoFrames() const;
+    double localFrameWaitMs() const;
+    double frameArrivalRate() const;
+    double presentedFrameRate() const;
     QString describePlaceboDiscardReason(qint64 now_us) const;
 
     bool amdCard() const;
@@ -180,10 +215,12 @@ signals:
     void directStreamChanged();
     void queueDepthAverageChanged();
     void pendingFrameAgeChanged();
+    void streamMetricsChanged();
     void loadingTransitionCompleteChanged();
     void statsOverlayActiveChanged();
 
 private:
+    friend class StatsOverlayWidget;
     friend class BufferedPlaybackPacerThread;
     friend class DeferredPresentPacerThread;
     friend class DeferredSwapThread;
@@ -214,7 +251,9 @@ private:
                              bool pending_frame_waiting,
                              bool pending_overflow_waiting,
                              qint64 present_interval_us,
-                             qint64 present_submit_interval_us);
+                             qint64 present_submit_interval_us,
+                             bool video_frame,
+                             const VideoContentMetrics::Presentation &content);
     void finalizeDeferredPresentIfIdle();
     void processDeferredSwapTask(qint64 submit_begin_us,
                                  int queue_depth_at_submit,
@@ -222,7 +261,9 @@ private:
                                  bool pending_frame_waiting,
                                  bool pending_overflow_waiting,
                                  qint64 present_interval_us,
-                                 qint64 present_submit_interval_us);
+                                 qint64 present_submit_interval_us,
+                                 bool video_frame,
+                                 const VideoContentMetrics::Presentation &content);
     void drainDeferredSwaps();
     void setStreamMaxFPS(unsigned int max_fps);
     void createSwapchain();
@@ -290,8 +331,22 @@ private:
     quint64 placebo_queue_resets = 0;
     // Direct rendering retains the displayed mapping and replaces only pending input.
     bool bypass_frame_queue = true;
-    QMutex direct_frame_mutex;
+    mutable QMutex direct_frame_mutex;
     AVFrame *direct_pending_frame = nullptr;
+    qint64 direct_pending_ready_us = 0;
+    StreamFrameMetrics direct_frame_metrics;
+    DirectPresentationStats direct_presentation_stats;
+#ifdef Q_OS_MACOS
+    QAtomicInteger<int> frame_driven_presentation = 1;
+    QAtomicInteger<int> overlap_content_sampling = 1;
+#else
+    QAtomicInteger<int> frame_driven_presentation = 0;
+    QAtomicInteger<int> overlap_content_sampling = 0;
+#endif
+    mutable QMutex presentation_metrics_mutex;
+    VideoContentMetrics presentation_metrics;
+    qint64 content_estimate_logged_us = 0;
+    void recordVideoPresentation(qint64 now_us, const VideoContentMetrics::Presentation &content);
     struct pl_frame direct_frame = {};
     QAtomicInteger<int> direct_frame_reset = 0;
     uint64_t ts_start = 0;
@@ -318,6 +373,9 @@ private:
     bool is_window_adjustable = false;
     bool is_stream_window_adjustable = false;
     QAtomicInteger<int> dropped_frames_current = 0;
+    QAtomicInteger<quint64> dropped_frames_total = 0;
+    StreamMetricWindow<quint64> dropped_frames_60s;
+    quint64 recent_dropped_frames = 0;
     bool going_full = false;
     VideoMode video_mode = VideoMode::Normal;
     float zoom_factor = 0;
