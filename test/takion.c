@@ -3,6 +3,7 @@
 #include <munit.h>
 
 #include <chiaki/takion.h>
+#include <chiaki/ecdh.h>
 #include <chiaki/seqnum.h>
 #include <chiaki/base64.h>
 
@@ -326,7 +327,31 @@ static MunitResult test_takion_send_after_receive_error(const MunitParameter par
 #endif
 }
 
+static MunitResult test_feedback_send_network_error(const MunitParameter params[], void *user)
+{
+	ChiakiTakion takion;
+	memset(&takion, 0, sizeof(takion));
+	takion.log = get_test_log();
+	takion.sock = CHIAKI_INVALID_SOCKET;
+	takion.version = 12;
+	munit_assert_int(chiaki_mutex_init(&takion.gkcrypt_local_mutex, true), ==, CHIAKI_ERR_SUCCESS);
+	uint8_t handshake_key[CHIAKI_GKCRYPT_BLOCK_SIZE] = { 0 };
+	uint8_t secret[CHIAKI_ECDH_SECRET_SIZE] = { 0 };
+	ChiakiGKCrypt crypt;
+	munit_assert_int(chiaki_gkcrypt_init(&crypt, takion.log, 0, 2, handshake_key, secret), ==, CHIAKI_ERR_SUCCESS);
+	takion.gkcrypt_local = &crypt;
+	ChiakiFeedbackState state;
+	memset(&state, 0, sizeof(state));
+	munit_assert_int(chiaki_takion_send_feedback_state(&takion, 0, &state), ==, CHIAKI_ERR_NETWORK);
+	uint8_t event[] = { 0x80, 0x91 };
+	munit_assert_int(chiaki_takion_send_feedback_history(&takion, 0, 1, event, sizeof(event)), ==, CHIAKI_ERR_NETWORK);
+	chiaki_gkcrypt_fini(&crypt);
+	chiaki_mutex_fini(&takion.gkcrypt_local_mutex);
+	return MUNIT_OK;
+}
+
 MunitTest tests_takion[] = {
+	{ "/feedback_send_network_error", test_feedback_send_network_error, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
 	{
 		"/av_packet_parse",
 		test_av_packet_parse,
